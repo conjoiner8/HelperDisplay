@@ -1,0 +1,210 @@
+{
+  "generatedAt": "2026-12-26T14:30:30.1234567Z",
+  "crs": "WLT",
+  "locationName": "Wallington",
+  "isTruncated": false,
+  "trainServices": [
+    {
+      "std": "14:30",
+      "etd": "On time",
+      "platform": "1",
+      "operator": "Southern",
+      "operatorCode": "SN",
+      "isCancelled": false,
+      "serviceID": "WLT143000",
+      "rsid": "SYN-RS-WLT-1430",
+      "destination": [
+        {
+          "locationName": "Epsom",
+          "crs": "EPS"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "Worcester Park",
+              "crs": "WCP",
+              "st": "14:35",
+              "et": "14:35",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Epsom",
+              "crs": "EPS",
+              "st": "14:46",
+              "et": "14:46",
+              "isCancelled": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "std": "14:36",
+      "etd": "On time",
+      "platform": "2",
+      "operator": "Southern",
+      "operatorCode": "SN",
+      "isCancelled": false,
+      "serviceID": "WLT143600",
+      "rsid": "SYN-RS-WLT-1436",
+      "destination": [
+        {
+          "locationName": "London Victoria",
+          "crs": "VIC"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "Carshalton",
+              "crs": "CSH",
+              "st": "14:39",
+              "et": "14:39",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Hackbridge",
+              "crs": "HCB",
+              "st": "14:42",
+              "et": "14:42",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Clapham Junction",
+              "crs": "CLJ",
+              "st": "14:52",
+              "et": "14:52",
+              "isCancelled": false
+            },
+            {
+              "locationName": "London Victoria",
+              "crs": "VIC",
+              "st": "15:00",
+              "et": "15:00",
+              "isCancelled": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "std": "14:44",
+      "etd": "14:47",
+      "platform": "",
+      "operator": "Southern",
+      "operatorCode": "SN",
+      "isCancelled": false,
+      "serviceID": "WLT144400",
+      "rsid": "SYN-RS-WLT-1444",
+      "destination": [
+        {
+          "locationName": "London Bridge",
+          "crs": "LBG"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "Selhurst",
+              "crs": "SEL",
+              "st": "14:50",
+              "et": "14:50",
+              "isCancelled": false
+            },
+            {
+              "locationName": "East Croydon",
+              "crs": "ECR",
+              "st": "14:53",
+              "et": "14:53",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Norwood Junction",
+              "crs": "NWD",
+              "st": "14:56",
+              "et": "14:56",
+              "isCancelled": false
+            },
+            {
+              "locationName": "London Bridge",
+              "crs": "LBG",
+              "st": "15:05",
+              "et": "15:08",
+              "isCancelled": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "std": "14:50",
+      "etd": "Cancelled",
+      "platform": "3",
+      "operator": "Southern",
+      "operatorCode": "SN",
+      "isCancelled": true,
+      "cancelReason": "A fault on this train",
+      "serviceID": "WLT145000",
+      "rsid": "SYN-RS-WLT-1450",
+      "destination": [
+        {
+          "locationName": "London Victoria",
+          "crs": "VIC"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "Clapham Junction",
+              "crs": "CLJ",
+              "st": "15:06",
+              "et": null,
+              "isCancelled": true
+            },
+            {
+              "locationName": "London Victoria",
+              "crs": "VIC",
+              "st": "15:14",
+              "et": null,
+              "isCancelled": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "std": "15:02",
+      "etd": "Delayed",
+      "platform": null,
+      "operator": "Southern",
+      "operatorCode": "SN",
+      "isCancelled": false,
+      "serviceID": "WLT150200",
+      "rsid": "SYN-RS-WLT-1502",
+      "destination": [
+        {
+          "locationName": "London Victoria",
+          "crs": "VIC"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "London Victoria",
+              "crs": "VIC",
+              "st": "15:26",
+              "et": null,
+              "isCancelled": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

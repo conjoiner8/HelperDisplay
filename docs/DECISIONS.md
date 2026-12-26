@@ -2,7 +2,7 @@
 
 **Status:** Approved · **Version:** 1.0 · **Date:** 25 December 2026
 
-The owner approved the plan and technical architecture as v1.0 on 25 December 2026, including all confirmations below. Phase 0 is complete. **Phase 1 (foundation) is implemented and awaiting owner review;** Phases 2–6 begin only when the owner gives the instruction.
+The owner approved the plan and technical architecture as v1.0 on 25 December 2026, including all confirmations below. Phase 0 is complete. **Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review;** Phase 2 live train-board sign-off is pending the Rail Data Marketplace Consumer key. Phases 3–6 begin only when the owner gives the instruction.
 
 ## 1. Confirmed decisions
 
@@ -48,11 +48,27 @@ The owner approved the plan and technical architecture as v1.0 on 25 December 20
 | Attribution | `Weather Open-Meteo · Rail National Rail` in the footer; details in the web UI |
 | Power | 5 V / 2.5 A wall USB supply; power bank optional later, no battery software |
 
-## 4. Approval record and next steps
+## 4. Phase 2 implementation notes (for review)
+
+These are implementation choices made within the approved architecture; they do not change the v1.0 decisions above.
+
+- **Code layout:** `state.py` holds immutable normalised snapshots, freshness helpers and the atomic `StateStore`; `providers/http.py` is a shared synchronous `httpx` JSON client; `providers/postcodes.py`, `providers/weather_openmeteo.py`, `providers/weather_codes.py`, `providers/trains_darwin.py` implement the adapters; `providers/service.py` (`DataService`) wires them to config/state, runs the background schedule and writes the status payload.
+- **HTTP policy:** explicit connect/read timeouts (postcodes.io 3 s/4 s; Open-Meteo and LDBWS 3 s/6 s), two attempts by default, bounded exponential backoff for timeouts/network errors/HTTP 408/425/429/5xx only, no redirect following, and sanitised errors that never include headers, secrets or upstream response bodies.
+- **State format:** `state.json` is versioned (`schema_version: 1`) with top-level `geocoding`, `weather` and `trains` objects, written atomically (mode 0640 on POSIX). Malformed entries are skipped individually on load with warnings; a corrupt file is left untouched until the next successful update. Snapshots retain `generated_at`/`fetched_at`, raw service count, filter inputs (`central_london_crs`, `max_departures`), the truncation flag, calling points, matched hubs, via hub, operator and service ID for diagnostics.
+- **Postcode lookup:** explicit boot/save only; cache key is the normalised postcode; a lookup failure never deletes an existing cache entry; manual-coordinate locations never call postcodes.io; per-postcode single-flight. Weather refreshes never call the geocoder.
+- **Weather:** Open-Meteo request sends coordinates only, `timezone=Europe/London`, `forecast_days=1`, `temperature_unit=celsius`, current `temperature_2m,weather_code` and daily `temperature_2m_max,temperature_2m_min,precipitation_probability_max`. Retry backoff is 60 s doubling to a 900 s cap. Freshness is inclusive up to 3 hours; refresh is due at exactly `weather.refresh_minutes`; per-location single-flight.
+- **Trains:** default base URL `https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS/api/20220120` with `GetDepBoardWithDetails/{crs}` (`numRows=10`, `timeOffset=0`, `timeWindow=120`), header `x-apikey` and a project User-Agent. `HELPERDISPLAY_LDBWS_BASE_URL` overrides the base URL for development/proxies. Hub display names for via labels: VIC→Victoria, LBG→London Bridge, BFR→Blackfriars, CTK→City Thameslink, ZFD→Farringdon, STP→St Pancras; unknown hubs use the Darwin calling-point name. `Delayed` with no replacement time stays `Delayed`; any other unrecognised estimate maps to unknown (`On time`) rather than exposing raw upstream text. Poll deadline is 8 s; freshness is inclusive up to 3 minutes; stale boards are hidden (`snapshot: null`) with last-success/last-error metadata retained.
+- **Status payload:** each weather location/station reports status, freshness, age, resolution, last success/attempt, sanitised error, consecutive failures and (weather) next retry time; the snapshot is included only when fresh and matching the current coordinates/filter and (for trains) only when the key is configured and the station is enabled. Not-configured trains expose a fixed message naming the environment variable, never a key.
+- **Simulator integration:** a `DataService` is optional in `SimulatorApp`; plain simulator runs remain offline. CLI opt-in is `--live-data` with `--state`/`--status` paths (dev defaults `.helperdisplay-dev/state.json` and `.helperdisplay-dev/status.json`). One-shot mode refreshes synchronously; long-running mode uses the background runtime, which refreshes on boot, on applied config changes, polls trains every 60 s and checks weather on its interval/backoff. The placeholder frame is unchanged; live data is not yet drawn.
+- **Pending live verification:** with `HELPERDISPLAY_RDM_CONSUMER_KEY` installed, check real WLT/CSH boards for calling-point completeness (the adapter records `board_is_truncated`/`raw_service_count`; if calling points are incomplete, add the architecture's `GetServiceDetails` fallback), Thameslink through-train inclusion, via-hub correctness, platform/status fields, subscription/auth behaviour and request volume/terms. Postcode lookup (SM6 0BB, SE1 9SP) and Open-Meteo weather were smoke-tested live; SM6 0BB and SE1 9SP resolve and cache as documented.
+
+## 5. Approval record and next steps
 
 - **Approved:** Plan v1.0, Architecture v1.0 and this Decision Log v1.0, by the owner on 25 December 2026.
 - **Phase 0:** complete. There are no open design questions.
 - **Phase 1 status:** implemented after the owner's instruction; awaiting owner review. See [README.md](../README.md) for what was delivered and how to run the simulator and tests.
 - **Phase 1 scope:** repository skeleton, config schema and store (including direct file-edit detection), simulator mode and test harness.
-- **Next step:** owner review of Phase 1, then instruction to begin Phase 2 (postcode, weather and train data adapters).
+- **Phase 2 status:** implemented after the owner's instruction; awaiting owner review. Postcode and weather adapters were smoke-tested live; live train-board verification is pending the RDM Consumer key, so Phase 2 is not yet signed off.
+- **Phase 2 scope:** postcode lookup, Open-Meteo weather and Darwin train adapters with caching, timeouts, retries/backoff, single-flight, freshness rules, persistent state/status and sanitised fixtures/tests; optional live-data wiring in simulator mode.
+- **Next step:** owner review of Phase 2 (with live WLT/CSH board verification once the key is installed), then instruction to begin Phase 3 (dashboard renderer, display adapter and refresh policy).
 - **Owner action in parallel:** register for Rail Data Marketplace (free account; subscribe to the *Live Departure Board* product). The Consumer key will be installed on the Pi during setup; do not commit it to this repository or send it in chat.

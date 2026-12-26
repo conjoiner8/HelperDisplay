@@ -6,7 +6,7 @@ Version 1.0 is the approved technical design. It incorporates the feedback and c
 
 This document explains how the system will be built. Product behaviour and scope are in [PLAN.md](PLAN.md); the decision log is in [DECISIONS.md](DECISIONS.md). Where this document names a specific pin, path, service or station code, it is the approved design to be verified during Phase 1/2/3 and at hardware bring-up.
 
-**Phase 1 (foundation) is implemented and awaiting owner review.** Phases 2–6 have not started and begin only when explicitly instructed.
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 2 live train-board verification is pending the Rail Data Marketplace Consumer key; postcode and weather providers were smoke-tested live. Phases 3–6 have not started and begin only when explicitly instructed. Phase 2 implementation choices (state schema, timeouts, backoff caps, endpoint details and CLI opt-in) are recorded in [DECISIONS.md](DECISIONS.md#4-phase-2-implementation-notes-for-review).
 
 ## 1. Target platform and constraints
 
@@ -451,6 +451,6 @@ Acceptance criteria are listed in [PLAN.md](PLAN.md#9-acceptance-criteria-for-v1
 
 ## 11. Approval and next step
 
-All decisions and confirmations are recorded in [DECISIONS.md](DECISIONS.md); the plan and this architecture were approved as v1.0 on 25 December 2026. Phase 1 (foundation) has been implemented and awaits owner review; Phases 2–6 begin only on the owner's instruction.
+All decisions and confirmations are recorded in [DECISIONS.md](DECISIONS.md); the plan and this architecture were approved as v1.0 on 25 December 2026. Phase 1 (foundation) and Phase 2 (data adapters) have been implemented and await owner review; Phase 2 live train-board sign-off is pending the Rail Data Marketplace Consumer key. Phases 3–6 begin only on the owner's instruction.
 
 The remaining external action is the owner's registration for Rail Data Marketplace so the Consumer key can be installed on the Pi during setup; it must not be committed to the repository or sent in chat.

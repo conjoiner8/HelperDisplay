@@ -1,0 +1,15 @@
+{
+  "status": 200,
+  "result": {
+    "postcode": "W8 5SE",
+    "quality": 1,
+    "longitude": -0.191091,
+    "latitude": 51.501578,
+    "country": "England",
+    "region": "London",
+    "incode": "5SE",
+    "outcode": "W8",
+    "admin_district": "Kensington and Chelsea",
+    "admin_county": "Greater London"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "fault": {
+    "faultCode": "Synthetic",
+    "faultString": "Synthetic upstream fault"
+  }
+}

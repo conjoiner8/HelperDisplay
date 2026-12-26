@@ -1,0 +1,62 @@
+{
+  "generatedAt": "2026-12-26T14:30:45.0000000Z",
+  "crs": "CSH",
+  "locationName": "Carshalton",
+  "isTruncated": true,
+  "trainServices": [
+    {
+      "std": "14:39",
+      "etd": "On time",
+      "platform": "1",
+      "operator": "Southern",
+      "isCancelled": false,
+      "serviceID": "CSH143900",
+      "destination": [
+        {
+          "locationName": "London Victoria",
+          "crs": "VIC"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "London Victoria",
+              "crs": "VIC",
+              "st": "15:03",
+              "et": "15:03",
+              "isCancelled": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "std": "14:46",
+      "etd": "On time",
+      "platform": "2",
+      "operator": "Thameslink",
+      "isCancelled": false,
+      "serviceID": "CSH144600",
+      "destination": [
+        {
+          "locationName": "St Albans City",
+          "crs": "SAC"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "London Blackfriars",
+              "crs": "BFR",
+              "st": "15:26",
+              "et": "15:26",
+              "isCancelled": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

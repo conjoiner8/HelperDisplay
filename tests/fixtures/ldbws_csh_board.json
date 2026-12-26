@@ -1,0 +1,323 @@
+{
+  "generatedAt": "2026-12-26T14:30:45.0000000Z",
+  "crs": "CSH",
+  "locationName": "Carshalton",
+  "isTruncated": false,
+  "trainServices": [
+    {
+      "std": "14:34",
+      "etd": "On time",
+      "platform": "1",
+      "operator": "Southern",
+      "operatorCode": "SN",
+      "isCancelled": false,
+      "serviceID": "CSH143400",
+      "rsid": "SYN-RS-CSH-1434",
+      "destination": [
+        {
+          "locationName": "Epsom",
+          "crs": "EPS"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "Sutton",
+              "crs": "SUU",
+              "st": "14:37",
+              "et": "14:37",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Epsom",
+              "crs": "EPS",
+              "st": "14:48",
+              "et": "14:48",
+              "isCancelled": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "std": "14:39",
+      "etd": "On time",
+      "platform": "1",
+      "operator": "Southern",
+      "operatorCode": "SN",
+      "isCancelled": false,
+      "serviceID": "CSH143900",
+      "rsid": "SYN-RS-CSH-1439",
+      "destination": [
+        {
+          "locationName": "London Victoria",
+          "crs": "VIC"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "Hackbridge",
+              "crs": "HCB",
+              "st": "14:42",
+              "et": "14:42",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Mitcham Junction",
+              "crs": "MIJ",
+              "st": "14:45",
+              "et": "14:45",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Clapham Junction",
+              "crs": "CLJ",
+              "st": "14:55",
+              "et": "14:55",
+              "isCancelled": false
+            },
+            {
+              "locationName": "London Victoria",
+              "crs": "VIC",
+              "st": "15:03",
+              "et": "15:03",
+              "isCancelled": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "std": "14:46",
+      "etd": "14:52",
+      "platform": "2",
+      "operator": "Thameslink",
+      "operatorCode": "TL",
+      "isCancelled": false,
+      "serviceID": "CSH144600",
+      "rsid": "SYN-RS-CSH-1446",
+      "destination": [
+        {
+          "locationName": "St Albans City",
+          "crs": "SAC"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "Mitcham Junction",
+              "crs": "MIJ",
+              "st": "14:52",
+              "et": "14:58",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Sutton",
+              "crs": "SUU",
+              "st": "14:57",
+              "et": "15:03",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Wimbledon",
+              "crs": "WIM",
+              "st": "15:05",
+              "et": "15:11",
+              "isCancelled": false
+            },
+            {
+              "locationName": "London Blackfriars",
+              "crs": "BFR",
+              "st": "15:26",
+              "et": "15:32",
+              "isCancelled": false
+            },
+            {
+              "locationName": "City Thameslink",
+              "crs": "CTK",
+              "st": "15:29",
+              "et": "15:35",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Farringdon",
+              "crs": "ZFD",
+              "st": "15:32",
+              "et": "15:38",
+              "isCancelled": false
+            },
+            {
+              "locationName": "London St Pancras International",
+              "crs": "STP",
+              "st": "15:37",
+              "et": "15:43",
+              "isCancelled": false
+            },
+            {
+              "locationName": "West Hampstead Thameslink",
+              "crs": "WHP",
+              "st": "15:44",
+              "et": "15:50",
+              "isCancelled": false
+            },
+            {
+              "locationName": "St Albans City",
+              "crs": "SAC",
+              "st": "16:02",
+              "et": "16:08",
+              "isCancelled": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "std": "14:50",
+      "etd": "On time",
+      "platform": "2",
+      "operator": "Southern",
+      "operatorCode": "SN",
+      "isCancelled": false,
+      "serviceID": "CSH145000",
+      "rsid": "SYN-RS-CSH-1450",
+      "destination": [
+        {
+          "locationName": "Epsom",
+          "crs": "EPS"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "Sutton",
+              "crs": "SUU",
+              "st": "14:53",
+              "et": "14:53",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Epsom",
+              "crs": "EPS",
+              "st": "15:04",
+              "et": "15:04",
+              "isCancelled": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "std": "14:54",
+      "etd": "On time",
+      "platform": null,
+      "operator": "Thameslink",
+      "operatorCode": "TL",
+      "isCancelled": false,
+      "serviceID": "CSH145400",
+      "rsid": "SYN-RS-CSH-1454",
+      "destination": [
+        {
+          "locationName": "Luton",
+          "crs": "LUT"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "Sutton",
+              "crs": "SUU",
+              "st": "15:01",
+              "et": "15:01",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Wimbledon",
+              "crs": "WIM",
+              "st": "15:12",
+              "et": "15:12",
+              "isCancelled": false
+            },
+            {
+              "locationName": "London Blackfriars",
+              "crs": "BFR",
+              "st": "15:34",
+              "et": "15:34",
+              "isCancelled": false
+            },
+            {
+              "locationName": "City Thameslink",
+              "crs": "CTK",
+              "st": "15:37",
+              "et": "15:37",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Farringdon",
+              "crs": "ZFD",
+              "st": "15:40",
+              "et": "15:40",
+              "isCancelled": false
+            },
+            {
+              "locationName": "London St Pancras International",
+              "crs": "STP",
+              "st": "15:45",
+              "et": "15:45",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Luton Airport Parkway",
+              "crs": "LTN",
+              "st": "16:20",
+              "et": "16:20",
+              "isCancelled": false
+            },
+            {
+              "locationName": "Luton",
+              "crs": "LUT",
+              "st": "16:24",
+              "et": "16:24",
+              "isCancelled": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "std": "15:02",
+      "etd": "Cancelled",
+      "platform": "2",
+      "operator": "Southern",
+      "operatorCode": "SN",
+      "isCancelled": true,
+      "cancelReason": "This service has been cancelled",
+      "serviceID": "CSH150200",
+      "rsid": "SYN-RS-CSH-1502",
+      "destination": [
+        {
+          "locationName": "London Bridge",
+          "crs": "LBG"
+        }
+      ],
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {
+              "locationName": "London Bridge",
+              "crs": "LBG",
+              "st": "15:30",
+              "et": null,
+              "isCancelled": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

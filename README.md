@@ -6,7 +6,7 @@ It will show the time and date, weather for home (postcode SM6 0BB) and central 
 
 ## Status
 
-**Phase 1 (foundation) is implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. Phases 2–6 have not started.
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. Phases 3–6 have not started.
 
 Phase 1 delivered:
 
@@ -16,7 +16,18 @@ Phase 1 delivered:
 - Simulator display adapter and simulator mode. Simulator mode currently paints a clearly marked **Phase 1 placeholder frame** (not the final dashboard) so the config → render → frame-artifact path can be exercised without hardware.
 - `pytest` harness covering the schema, config store, placeholder renderer, simulator adapter and simulator app.
 
-No hardware drivers, live data providers, final dashboard renderer, web UI or systemd units exist yet.
+Phase 2 delivered:
+
+- **Postcode lookup** via postcodes.io with UK postcode normalisation/validation, persistent caching in `state.json`, manual-coordinate bypass, and unresolved-location handling that retries only on the next explicit save/reload.
+- **Weather** from Open-Meteo using coordinates only: current temperature/condition, today's high/low and maximum rain chance, WMO code descriptions/icons, 30-minute default refresh, last-good data up to 3 hours, capped retry backoff and per-location single-flight.
+- **Trains** from the National Rail Darwin Live Departure Board (Rail Data Marketplace): one request per enabled station, filtering to services calling at the configured central London hubs, through-train `Destination (via <hub>)` labels, status/platform mapping, 3-minute freshness, per-station isolation/single-flight and a hard poll deadline.
+- **Shared HTTP client** with explicit timeouts, bounded retries with backoff, transient-vs-permanent error classification and sanitised errors (no secrets or upstream bodies).
+- **Persistent runtime state and status**: atomic `state.json` (geocode cache, last-good weather/train snapshots, no secrets) and a JSON status payload for diagnostics/Phase 4. The optional `DataService` runs in the simulator via `--live-data`; the default simulator stays offline.
+- **Tests and sanitised fixtures** for providers, caching, freshness, failures, timeouts, backoff and simulator live-data wiring.
+
+**Phase 2 live sign-off caveat:** postcode lookup (SM6 0BB, SE1 9SP) and Open-Meteo weather were smoke-tested live. Real authenticated WLT/CSH train boards could not be verified because `HELPERDISPLAY_RDM_CONSUMER_KEY` is not yet installed; train parsing/filtering is covered by sanitised fixtures and must be checked against live boards with the key before Phase 2 is signed off. When calling points from the public board are incomplete, the service-details fallback noted in the architecture may still be needed.
+
+The simulator still paints the **placeholder frame**; live data is fetched, cached and reported in `status.json` but is not drawn on the display until Phase 3. No final dashboard renderer, hardware driver, web UI or systemd units exist yet.
 
 ## Quick start (development)
 
@@ -62,7 +73,37 @@ While the simulator runs, editing `.helperdisplay-dev/config.json` directly has 
 - an **invalid** edit is left untouched on disk, reported in the log and in the store's status, and does **not** replace the working config or repaint the last good frame;
 - a later valid edit recovers automatically.
 
-Useful simulator options: `--config PATH`, `--output DIR`, `--watch-interval SECONDS`, `--once`, `--max-frames N`, `--log-level DEBUG`.
+Useful simulator options: `--config PATH`, `--output DIR`, `--watch-interval SECONDS`, `--once`, `--max-frames N`, `--log-level DEBUG`, plus the Phase 2 live-data options below.
+
+## Phase 2: live data, state and status
+
+Live data is **opt-in** and off by default, so plain simulator runs remain offline and deterministic.
+
+```powershell
+# One-shot: paint a frame, resolve postcodes, fetch weather and trains, write state/status, exit
+.\.venv\Scripts\python.exe -m helperdisplay --simulator --live-data --once
+
+# Long-running: background weather refresh, 60 s train polls, refresh after config saves
+.\.venv\Scripts\python.exe -m helperdisplay --simulator --live-data
+```
+
+Options: `--live-data` (enable providers), `--state PATH` (`state.json`, default `.helperdisplay-dev/state.json`), `--status PATH` (status JSON, default `.helperdisplay-dev/status.json`). `--state`/`--status` require `--live-data`. In one-shot mode providers are refreshed synchronously before exit; long-running mode uses a background data thread so display painting is never blocked.
+
+| Artifact | Contents |
+| --- | --- |
+| `state.json` | Postcode → coordinates cache and last-good normalised weather/train snapshots. Atomic writes. Never contains secrets. |
+| `status.json` | Diagnostic JSON: per-location/station status, freshness, age, last success/attempt, sanitised error, next retry time and the snapshot (only while fresh). |
+
+Provider behaviour:
+
+- **Postcode lookup:** on boot and explicit saves, a postcode location with no cache entry is resolved via `https://api.postcodes.io/postcodes/<postcode>` and cached under its normalised postcode. Cached coordinates are reused on every later weather refresh and no geocoder call is made. Manual `latitude`/`longitude` locations never call the geocoder. A failed lookup with no cache marks that location `unresolved`; it is retried on the next explicit save/reload, not on weather ticks. A failed forced refresh keeps any existing cache entry.
+- **Weather:** `https://api.open-meteo.com/v1/forecast` is queried by coordinates only (never by postcode), in `Europe/London`, for current temperature/weather code and today's high/low/max rain probability. Refreshes run every `weather.refresh_minutes` (30 default). Failed refreshes keep the last-good snapshot (usable for up to 3 hours) and retry with capped backoff: 60 s doubling to 900 s. Weather tick scheduling never retries unresolved locations.
+- **Trains:** the RDM product base URL defaults to `https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS/api/20220120` (override with `HELPERDISPLAY_LDBWS_BASE_URL`) and `GetDepBoardWithDetails/{crs}` is requested once per enabled station per poll (every 60 s) with up to 10 rows. Only services whose subsequent calling points or final destination include a configured hub are kept, limited to each station's `max_departures` (2 default). A through train whose destination is not a hub gets `Destination (via <last matching hub>)`; a destination that is itself a hub gets no `via`. Default short hub names: Victoria, London Bridge, Blackfriars, City Thameslink, Farringdon, St Pancras; unknown hubs use the Darwin calling-point name. Status mapping: on-time/unknown → `On time`, a differing estimate → `Expected HH:MM`, delayed without a time → `Delayed`, cancelled → `Cancelled`; missing/TBC platform → `Plat TBC`. Boards are usable for up to 3 minutes; older data is marked unavailable (its snapshot is hidden). One station failing never affects the other, each station has single-flight, and the whole poll has an 8 s hard deadline.
+- **Consumer key:** read only from `HELPERDISPLAY_RDM_CONSUMER_KEY` (`/etc/helperdisplay/secrets.env` on the Pi) and sent only as the `x-apikey` request header. If absent, the app still starts; trains are reported `not configured`/unavailable with no network request. The key is never written to `config.json`, `state.json`, `status.json`, backups, fixtures, logs or error messages.
+- **HTTP safety:** short connect/read timeouts, bounded retries (2 attempts by default) for timeouts/network errors/408/425/429/5xx only, no redirect following, and sanitised error messages that exclude headers, secrets and upstream response bodies.
+- **Runtime triggers:** boot refresh; any applied config change (web save or valid direct edit) refreshes weather and trains and resolves only uncached postcodes; invalid direct edits trigger nothing. Test/development environments can inject a `DataService` with fake transports.
+
+For live train data in development, set `HELPERDISPLAY_RDM_CONSUMER_KEY` in the process environment (never commit it). The key remains an owner-supplied action; the app works without it.
 
 ## Tests
 
@@ -74,7 +115,12 @@ The suite covers:
 
 - **Schema:** approved defaults, strict types, postcode normalisation and exclusivity with manual coordinates, label/text limits, weekday completeness, unique CRS/hub/child rules, bounded refresh and port settings, JSON/UTF-8 error reporting.
 - **Config store:** first-run bootstrap, boot fallback order (`config.json` → `.bak` → bundled defaults), atomic saves and backup rotation, failed-write safety, invalid-save rejection, valid/invalid/missing direct edits, same-size content-hash detection, background watcher, listener isolation, restore.
-- **Simulator:** 1-bit frame contract, fixed 8 px-aligned placeholder zones, locale-aware weekday selection, simulator artifacts, minute-tick and config-change repaint behaviour, one-shot CLI.
+- **Simulator:** 1-bit frame contract, fixed 8 px-aligned placeholder zones, locale-aware weekday selection, simulator artifacts, minute-tick and config-change repaint behaviour, one-shot CLI, optional live-data one-shot/background wiring with injected fake providers.
+- **Provider transport:** timeouts, bounded retry/backoff and deadline enforcement, retryable vs permanent status codes, invalid JSON, sanitised errors without secret headers or upstream bodies.
+- **Postcodes:** normalisation/validation, response parsing, cache reuse and persistence, forced refresh, failure retention, not-found/transient/malformed/timeout handling, single-flight.
+- **Weather:** WMO code mapping (including unknown codes), response validation, coordinate-only requests, per-location caching, freshness at 3 hours, refresh interval boundaries, backoff/cap and recovery, unresolved locations, manual coordinates, single-flight, persistence.
+- **Trains:** WLT/CSH fixtures (delays, cancellations, missing/TBC platforms, through-train `via` labels, hub filtering and ordering, hidden platforms, truncation flags, malformed/SOAP/fault shapes), request shape/headers, env key handling and non-leakage, missing-key behaviour, disabled stations, per-station isolation, cache/freshness at 3 minutes, single-flight and the hard poll deadline.
+- **Data service and state:** resolution/cache/manual/unresolved paths, boot and config-save refresh triggers, status payload/file freshness gating, runtime scheduling, atomic corrupted-entry-tolerant state loading, and simulator integration with all upstreams faked.
 
 ## Configuration
 
@@ -87,9 +133,9 @@ Production path on the Pi (Phase 5): `/var/lib/helperdisplay/config.json`. In de
 - Optional fields set to `null` are omitted when the config is written.
 - Saves are validated, written to a temp file in the same directory, flushed/fsynced, backed up to `config.json.bak`, then atomically replaced. If any step fails, the previous config stays active.
 - Direct edits are polled every 2 seconds by default using mtime, size and SHA-256 of the file. Self-writes are ignored.
-- No secrets belong in `config.json`; the Rail Data Marketplace key remains an owner action for Phase 2/5.
+- No secrets belong in `config.json` or `state.json`; the Rail Data Marketplace key is read only from `HELPERDISPLAY_RDM_CONSUMER_KEY` and remains an owner action for live train verification.
 
-## Repository layout (Phase 1)
+## Repository layout (through Phase 2)
 
 ```text
 pyproject.toml
@@ -98,8 +144,9 @@ docs/                         approved plan, architecture, decisions
 scripts/dev_simulator.py      run simulator mode from a source checkout
 src/helperdisplay/
   __main__.py                 python -m helperdisplay
-  app.py                      simulator runner and CLI
+  app.py                      simulator runner, optional live data, CLI
   config.py                   schema, validation, atomic file-watching store
+  state.py                    snapshots, geocode cache, freshness, atomic StateStore
   limits.py                   provisional shared content-fit limits
   defaults/config.json        bundled safe defaults
   display/
@@ -107,15 +154,22 @@ src/helperdisplay/
     simulator.py              writes PNG/zone/manifest artifacts
   render/
     placeholder.py            clearly marked Phase 1 diagnostic frame
-  providers/                  placeholder package (Phase 2)
+  providers/
+    http.py                   shared JSON HTTP client (timeouts, retries, sanitised errors)
+    postcodes.py              postcodes.io lookup + persistent cache
+    weather_codes.py          WMO code -> description/icon
+    weather_openmeteo.py      Open-Meteo fetch/cache/backoff/single-flight
+    trains_darwin.py          Darwin LDBWS board fetch/filter/cache/isolation
+    service.py                DataService: resolution, refresh, runtime, status
   web/                        placeholder package (Phase 4)
 tests/
   conftest.py
-  unit/                       schema, store, placeholder/simulator adapter
-  integration/                simulator app loop and CLI
+  fixtures/                   sanitised postcode/weather/train JSON fixtures
+  unit/                       schema, store, state, providers, service, placeholder/simulator
+  integration/                simulator app loop/CLI and optional live-data wiring
 ```
 
-`display/waveshare_5in83_v2.py`, the real renderer, providers, web UI and deployment units are intentionally absent until their phases.
+`display/waveshare_5in83_v2.py`, the real renderer, web UI and deployment units are intentionally absent until their phases. `state.py` and `providers/service.py` currently provide the data/status layer; the scheduler, web API and renderer will consume it in Phases 3–4.
 
 ## Planning documents
 
@@ -127,4 +181,4 @@ tests/
 
 ## Next step
 
-Review Phase 1, then instruct Phase 2 (postcode lookup, weather and train adapters with caching, timeouts and freshness rules). In parallel, the owner can register for Rail Data Marketplace and subscribe to the *Live Departure Board* product; the Consumer key will be installed on the Pi during setup and must not be committed or sent in chat.
+Review Phase 2 and, if it looks right, instruct Phase 3 (dashboard renderer, display adapter and refresh policy). Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.

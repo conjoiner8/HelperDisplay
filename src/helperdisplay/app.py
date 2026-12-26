@@ -1,10 +1,13 @@
 """Process entry point.
 
-Phase 1 provides simulator mode only: it loads and watches ``config.json``,
+This phase provides simulator mode: it loads and watches ``config.json``,
 renders the clearly marked placeholder frame whenever the config changes and
 on each minute tick, and records frames through the simulator display adapter.
-The web UI, data providers, real renderer and hardware adapter arrive in later
-phases.
+Optional live data (postcode lookup, Open-Meteo weather and National Rail
+departures, with caching and status output) is wired in when a ``DataService``
+is supplied; it stays disabled by default so tests and offline development
+never touch the network. The web UI, final renderer and hardware adapter
+arrive in later phases.
 """
 
 from __future__ import annotations
@@ -19,13 +22,17 @@ from pathlib import Path
 from .config import ConfigEvent, ConfigStore, DEFAULT_WATCH_INTERVAL_SECONDS
 from .display.base import DisplayAdapter
 from .display.simulator import SimulatorDisplay
+from .providers.service import DataService, build_data_service
 from .render.placeholder import render_placeholder_frame
+from .state import StateStore
 
 logger = logging.getLogger(__name__)
 
 DEV_STATE_DIR = Path(".helperdisplay-dev")
 DEFAULT_DEV_CONFIG_PATH = DEV_STATE_DIR / "config.json"
 DEFAULT_DEV_OUTPUT_DIR = DEV_STATE_DIR / "simulator"
+DEFAULT_DEV_STATE_PATH = DEV_STATE_DIR / "state.json"
+DEFAULT_DEV_STATUS_PATH = DEV_STATE_DIR / "status.json"
 
 
 class SimulatorApp:
@@ -36,6 +43,11 @@ class SimulatorApp:
     each minute and a full refresh whenever a valid config change is applied
     (web save or valid direct file edit). Invalid direct edits do not trigger a
     repaint: the last painted frame stays, matching the approved failure rule.
+
+    When ``data_service`` is supplied, one-shot mode performs one synchronous
+    refresh (resolve postcodes, fetch weather and trains, write state/status)
+    after painting, and long-running mode runs the service's background
+    schedule. Without it no provider code or network access is involved.
     """
 
     def __init__(
@@ -45,11 +57,13 @@ class SimulatorApp:
         *,
         wall_clock: Callable[[], datetime] | None = None,
         max_frames: int | None = None,
+        data_service: DataService | None = None,
     ) -> None:
         if max_frames is not None and max_frames < 1:
             raise ValueError("max_frames must be at least 1")
         self.store = store
         self.display = display
+        self.data_service = data_service
         self._wall_clock = wall_clock or (lambda: datetime.now(timezone.utc))
         self._max_frames = max_frames
         self._stop_event = threading.Event()
@@ -98,7 +112,7 @@ class SimulatorApp:
         # Avoid a tight loop when the clock lands exactly on a boundary.
         return max(0.05, remaining)
 
-    def start(self) -> None:
+    def start(self, *, once: bool = False) -> None:
         if self._started:
             raise RuntimeError("SimulatorApp is already running")
         self._stop_event.clear()
@@ -114,7 +128,16 @@ class SimulatorApp:
             self.store.start_watching()
             self._started = True
             self._paint(full_refresh=True)
+            if self.data_service is not None:
+                if once:
+                    config = self.store.config
+                    if config is not None:
+                        self.data_service.refresh_all(config)
+                else:
+                    self.data_service.start_runtime(self.store)
         except BaseException:
+            if self.data_service is not None:
+                self.data_service.stop_runtime()
             self.store.stop_watching()
             if self._listener_added:
                 self.store.remove_listener(self._on_config_event)
@@ -126,7 +149,7 @@ class SimulatorApp:
             raise
 
     def run(self, *, once: bool = False) -> None:
-        self.start()
+        self.start(once=once)
         try:
             if once:
                 return
@@ -163,20 +186,24 @@ class SimulatorApp:
             self.store.remove_listener(self._on_config_event)
             self._listener_added = False
         try:
-            self.display.close()
+            if self.data_service is not None:
+                self.data_service.stop_runtime()
         finally:
-            self._started = False
+            try:
+                self.display.close()
+            finally:
+                self._started = False
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="helperdisplay",
-        description="HelperDisplay kitchen dashboard (Phase 1: simulator mode).",
+        description="HelperDisplay kitchen dashboard (simulator mode with optional live data).",
     )
     parser.add_argument(
         "--simulator",
         action="store_true",
-        help="run with the simulator display adapter and placeholder frame (required in Phase 1)",
+        help="run with the simulator display adapter and placeholder frame (required)",
     )
     parser.add_argument(
         "--config",
@@ -204,6 +231,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="stop after this many frames (useful for smoke tests)",
     )
     parser.add_argument(
+        "--live-data",
+        action="store_true",
+        help="fetch postcode, weather and train data (off by default; requires network)",
+    )
+    parser.add_argument(
+        "--state",
+        type=Path,
+        default=None,
+        help=f"state.json path used with --live-data (default: {DEFAULT_DEV_STATE_PATH})",
+    )
+    parser.add_argument(
+        "--status",
+        type=Path,
+        default=None,
+        help=f"data status JSON path used with --live-data (default: {DEFAULT_DEV_STATUS_PATH})",
+    )
+    parser.add_argument(
         "--log-level",
         default="INFO",
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
@@ -216,20 +260,40 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if not args.simulator:
-        parser.error("Phase 1 supports only simulator mode; pass --simulator")
+        parser.error("Only simulator mode is available; pass --simulator")
     if args.watch_interval <= 0:
         parser.error("--watch-interval must be positive")
     if args.max_frames is not None and args.max_frames < 1:
         parser.error("--max-frames must be at least 1")
+    if not args.live_data and (args.state is not None or args.status is not None):
+        parser.error("--state and --status are only used with --live-data")
 
     logging.basicConfig(
         level=getattr(logging, args.log_level),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 
+    data_service: DataService | None = None
+    if args.live_data:
+        state_path = args.state or DEFAULT_DEV_STATE_PATH
+        status_path = args.status or DEFAULT_DEV_STATUS_PATH
+        state_store = StateStore(state_path)
+        data_service = build_data_service(state_store, status_path=status_path)
+        logger.info(
+            "live data enabled: state=%s status=%s trains=%s",
+            state_path,
+            status_path,
+            "configured" if data_service.trains.configured else "not configured",
+        )
+
     store = ConfigStore(args.config, watch_interval=args.watch_interval)
     display = SimulatorDisplay(args.output)
-    app = SimulatorApp(store, display, max_frames=args.max_frames)
+    app = SimulatorApp(
+        store,
+        display,
+        max_frames=args.max_frames,
+        data_service=data_service,
+    )
     logger.info("simulator output: %s", args.output)
     try:
         app.run(once=args.once)

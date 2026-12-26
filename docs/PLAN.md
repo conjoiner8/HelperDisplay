@@ -194,13 +194,13 @@ The confirmed control is a **momentary push button**; no latching switch, soft-l
 
 ## 8. Build phases
 
-Phase 0 is complete (v1.0 approved on 25 December 2026). Phase 1 (foundation) has been implemented and awaits owner review; Phases 2–6 have not started and wait for the owner's instruction to begin Phase 2. Each phase ends with a reviewable result; hardware/API unknowns are tested early rather than after most of the code is written.
+Phase 0 is complete (v1.0 approved on 25 December 2026). Phases 1 (foundation) and 2 (data adapters) have been implemented and await owner review; Phases 3–6 have not started. Phase 2's live train-board sign-off is pending the owner installing the Rail Data Marketplace Consumer key; postcode and weather providers have been smoke-tested live. Each phase ends with a reviewable result; hardware/API unknowns are tested early rather than after most of the code is written.
 
 | Phase | Outcome | Done when |
 | --- | --- | --- |
 | **0. Approval and inputs** | Plan v1.0 approved; all confirmations recorded | **Complete.** Rail Data Marketplace registration remains an owner action in parallel with Phase 1 |
 | **1. Foundation** | Repository skeleton, config schema and store (including direct file-edit detection), simulator mode, test harness | **Built — awaiting owner review.** Config validates and saves atomically; direct valid/invalid edits behave as specified; last-good config survives a bad save; `pytest` suite passes |
-| **2. Data adapters** | Postcode lookup, weather and train adapters with caching, timeouts and freshness rules | API spike confirms Wallington (WLT) and Carshalton (CSH) boards, including Thameslink through trains calling at the hubs; fixtures cover delays, cancellations, missing platforms and failures; SM6 0BB and the central London location resolve via postcode and cache. Development can proceed with fixtures if the RDM key is still pending, but Phase 2 is not signed off until live boards are verified with the key on the device |
+| **2. Data adapters** | Postcode lookup, weather and train adapters with caching, timeouts and freshness rules | **Built (fixtures) — awaiting owner review; live train-board sign-off pending RDM key.** Postcode and weather adapters live-smoke-tested (SM6 0BB and SE1 9SP resolve and cache); fixtures cover WLT/CSH boards, Thameslink through trains, delays, cancellations, missing platforms and failures. Not signed off until live WLT/CSH boards are verified with the key on the device |
 | **3. Rendering and display** | Dashboard renderer with uniform/kit column, 648 × 480 preview PNGs, Waveshare display adapter and refresh policy | Golden-image/layout tests pass for two stations, two children and edge cases; hardware smoke test confirms full/partial refresh, timing and readable output on the real panel |
 | **4. Web UI** | LAN web app for preview, rota/uniform, stations/hubs, weather postcode lookup, settings, status and backup | Edits on a phone/laptop update the display; postcode lookup and manual coordinates work; invalid input is rejected without losing the last good config; no external web assets required |
 | **5. Appliance behaviour** | systemd units, install/setup script, boot start, shutdown button, footer URL | Reboot and cold-plug tests start unattended on the wall supply; button shows the safe-to-power-off screen and halts; URL works from another LAN device |
@@ -240,4 +240,4 @@ Phase 0 is complete (v1.0 approved on 25 December 2026). Phase 1 (foundation) ha
 
 Approved by the owner on 25 December 2026, including all confirmations in [DECISIONS.md](DECISIONS.md). Phase 0 is complete.
 
-Phase 1 (foundation) was implemented after the owner instructed it to begin and awaits review. Rail Data Marketplace registration remains an owner action that can proceed in parallel; the Consumer key is installed on the Pi during setup and is not committed or sent in chat.
+Phase 1 (foundation) was implemented after the owner instructed it to begin and awaits review. Phase 2 (data adapters) was implemented after the owner instructed it to begin and awaits review; postcode and weather were smoke-tested live, while live WLT/CSH train-board verification is pending the Rail Data Marketplace Consumer key. Registration remains an owner action; the Consumer key is installed on the Pi during setup and is not committed or sent in chat.

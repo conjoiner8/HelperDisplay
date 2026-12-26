@@ -1,0 +1,24 @@
+{
+  "status": 200,
+  "result": {
+    "postcode": "SE1 9SP",
+    "quality": 1,
+    "eastings": 532000,
+    "northings": 180000,
+    "country": "England",
+    "nhs_ha": "London",
+    "longitude": -0.08598,
+    "latitude": 51.504676,
+    "region": "London",
+    "incode": "9SP",
+    "outcode": "SE1",
+    "admin_district": "Southwark",
+    "admin_county": "Greater London",
+    "admin_ward": "Synthetic fixture",
+    "codes": {
+      "admin_district": "E09000028",
+      "admin_county": "E10000030",
+      "admin_ward": "E05000001"
+    }
+  }
+}

@@ -60,3 +60,12 @@ def issue_types(config: dict[str, Any]) -> set[str]:
 
 def clone(config: dict[str, Any]) -> dict[str, Any]:
     return copy.deepcopy(config)
+
+
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+
+
+def load_fixture(name: str) -> Any:
+    """Load a sanitised JSON fixture from tests/fixtures."""
+
+    return json.loads((FIXTURES_DIR / name).read_text(encoding="utf-8"))

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "helperdisplay"
+version = "0.1.0"
+description = "Kitchen e-ink information display for a Raspberry Pi Zero 2 W and Waveshare 5.83\" e-Paper HAT"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pillow>=10.1",
+    "pydantic>=2.7,<3",
+    "tzdata>=2024.1; platform_system == 'Windows'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+helperdisplay = "helperdisplay.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+helperdisplay = ["defaults/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+    "simulator: tests that exercise the simulator display adapter and runner",
+]

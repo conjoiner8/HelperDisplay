@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "weather": {
+    "refresh_minutes": 30,
+    "locations": {
+      "home": {
+        "label": "Home",
+        "postcode": "SM6 0BB"
+      },
+      "central_london": {
+        "label": "Central London",
+        "postcode": "SE1 9SP"
+      }
+    }
+  },
+  "trains": {
+    "central_london_crs": [
+      "VIC",
+      "LBG",
+      "BFR",
+      "CTK",
+      "ZFD",
+      "STP"
+    ],
+    "stations": [
+      {
+        "crs": "WLT",
+        "label": "Wallington",
+        "max_departures": 2,
+        "enabled": true
+      },
+      {
+        "crs": "CSH",
+        "label": "Carshalton",
+        "max_departures": 2,
+        "enabled": true
+      }
+    ]
+  },
+  "children": [
+    {
+      "id": "child-1",
+      "name": "Child 1",
+      "rota": {
+        "mon": {
+          "uniform": "PE kit + trainers",
+          "before": [
+            "Breakfast club"
+          ],
+          "after": [
+            "Football"
+          ]
+        },
+        "tue": {
+          "uniform": "Normal uniform",
+          "before": [
+            "Breakfast club"
+          ],
+          "after": [
+            "Drama club"
+          ]
+        },
+        "wed": {
+          "uniform": "Normal uniform",
+          "before": [],
+          "after": [
+            "Swimming"
+          ]
+        },
+        "thu": {
+          "uniform": "Normal uniform",
+          "before": [
+            "Breakfast club"
+          ],
+          "after": []
+        },
+        "fri": {
+          "uniform": "Mufti",
+          "before": [],
+          "after": [
+            "Football"
+          ]
+        },
+        "sat": {
+          "uniform": "",
+          "before": [],
+          "after": []
+        },
+        "sun": {
+          "uniform": "",
+          "before": [],
+          "after": []
+        }
+      }
+    },
+    {
+      "id": "child-2",
+      "name": "Child 2",
+      "rota": {
+        "mon": {
+          "uniform": "Normal uniform",
+          "before": [],
+          "after": [
+            "Drama club"
+          ]
+        },
+        "tue": {
+          "uniform": "PE kit",
+          "before": [],
+          "after": [
+            "Football"
+          ]
+        },
+        "wed": {
+          "uniform": "Normal uniform",
+          "before": [],
+          "after": []
+        },
+        "thu": {
+          "uniform": "Normal uniform",
+          "before": [],
+          "after": [
+            "Art club"
+          ]
+        },
+        "fri": {
+          "uniform": "Normal uniform",
+          "before": [],
+          "after": []
+        },
+        "sat": {
+          "uniform": "",
+          "before": [],
+          "after": []
+        },
+        "sun": {
+          "uniform": "",
+          "before": [],
+          "after": []
+        }
+      }
+    }
+  ],
+  "display": {
+    "full_refresh_minutes": 10
+  },
+  "web": {
+    "port": 8080
+  }
+}

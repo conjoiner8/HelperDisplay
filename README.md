@@ -6,7 +6,7 @@ It will show the time and date, weather for home (postcode SM6 0BB) and central 
 
 ## Status
 
-**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phase 3A (dashboard renderer foundation / happy path)** is implemented; Phases 3B–3D, 4–6 have not started.
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phases 3A (renderer foundation) and 3B (edge cases and fit/legibility rules)** are implemented; Phases 3C–3D and 4–6 have not started.
 
 Phase 1 delivered:
 
@@ -27,7 +27,7 @@ Phase 2 delivered:
 
 **Phase 2 live sign-off caveat:** postcode lookup (SM6 0BB, SE1 9SP) and Open-Meteo weather were smoke-tested live. Real authenticated WLT/CSH train boards could not be verified because `HELPERDISPLAY_RDM_CONSUMER_KEY` is not yet installed; train parsing/filtering is covered by sanitised fixtures and must be checked against live boards with the key before Phase 2 is signed off. When calling points from the public board are incomplete, the service-details fallback noted in the architecture may still be needed.
 
-**Phase 3A delivered:** a pure 648 × 480 1-bit dashboard renderer with fixed 8 px-aligned zones, bundled DejaVu open-licence fonts, vector weather icons, text-fitting warnings and a deterministic golden PNG test. Simulator mode now paints the dashboard (including live weather and trains when `--live-data` is used); the Phase 1 placeholder remains only as a test/diagnostic helper. Edge-case/stale-data states (3B), refresh policy (3C) and the real-panel adapter (3D) are still to come, as are the web UI and deployment units.
+**Phase 3A + 3B delivered:** a pure 648 × 480 1-bit dashboard renderer with fixed 8 px-aligned zones, bundled DejaVu open-licence fonts, vector weather icons and deterministic golden PNGs for normal, stale/offline, unresolved-location/unsynced-clock, empty-section and shutdown states. Finalised character limits plus shared pixel-measured fit checks in `render/fit.py` ensure any config accepted by the schema renders without truncation or overlap. Simulator mode paints the dashboard (including live weather and trains when `--live-data` is used); the Phase 1 placeholder remains only as a test/diagnostic helper. Refresh policy (3C), the real-panel adapter (3D), web UI and deployment units are still to come.
 
 ## Quick start (development)
 
@@ -116,7 +116,7 @@ The suite covers:
 - **Schema:** approved defaults, strict types, postcode normalisation and exclusivity with manual coordinates, label/text limits, weekday completeness, unique CRS/hub/child rules, bounded refresh and port settings, JSON/UTF-8 error reporting.
 - **Config store:** first-run bootstrap, boot fallback order (`config.json` → `.bak` → bundled defaults), atomic saves and backup rotation, failed-write safety, invalid-save rejection, valid/invalid/missing direct edits, same-size content-hash detection, background watcher, listener isolation, restore.
 - **Simulator:** 1-bit frame contract, fixed 8 px-aligned zones, locale-aware weekday selection, simulator artifacts, minute-tick and config-change repaint behaviour, one-shot CLI, optional live-data one-shot/background wiring with injected fake providers.
-- **Dashboard renderer (3A):** golden 648 × 480 1-bit PNG, zone bounds, fit warnings, deterministic output, weekday rota selection and ellipsis truncation.
+- **Dashboard renderer (3A/3B):** golden 648 × 480 1-bit PNGs (normal, stale/offline, unresolved location + unsynced clock, empty sections, shutdown), zone bounds, zero-warning fit validation across all weekdays and WMO codes, finalised schema limits and defensive ellipsis warnings.
 - **Provider transport:** timeouts, bounded retry/backoff and deadline enforcement, retryable vs permanent status codes, invalid JSON, sanitised errors without secret headers or upstream bodies.
 - **Postcodes:** normalisation/validation, response parsing, cache reuse and persistence, forced refresh, failure retention, not-found/transient/malformed/timeout handling, single-flight.
 - **Weather:** WMO code mapping (including unknown codes), response validation, coordinate-only requests, per-location caching, freshness at 3 hours, refresh interval boundaries, backoff/cap and recovery, unresolved locations, manual coordinates, single-flight, persistence.
@@ -130,13 +130,13 @@ Production path on the Pi (Phase 5): `/var/lib/helperdisplay/config.json`. In de
 - The schema is documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#62-proposed-configjson-schema-version-1). Bundled defaults live in `src/helperdisplay/defaults/config.json`.
 - Language (English), units (°C, mph), 24-hour time and `Europe/London` are fixed V1 defaults and are not part of the config.
 - A weather location has a `label` and **either** a UK `postcode` **or** manual `latitude`/`longitude`, never both. Postcodes are normalised to upper case with one space (`sm60bb` → `SM6 0BB`).
-- Content fit limits enforced by the schema are centralised in `src/helperdisplay/limits.py`. They are provisional until the Phase 3 layout tests finalise them.
+- Content fit limits are finalised against the 648 × 480 layout in `src/helperdisplay/limits.py` and enforced by the schema together with pixel-measured wrapping checks in `src/helperdisplay/render/fit.py`; invalid drafts are rejected with field-level errors rather than silently truncated.
 - Optional fields set to `null` are omitted when the config is written.
 - Saves are validated, written to a temp file in the same directory, flushed/fsynced, backed up to `config.json.bak`, then atomically replaced. If any step fails, the previous config stays active.
 - Direct edits are polled every 2 seconds by default using mtime, size and SHA-256 of the file. Self-writes are ignored.
 - No secrets belong in `config.json` or `state.json`; the Rail Data Marketplace key is read only from `HELPERDISPLAY_RDM_CONSUMER_KEY` and remains an owner action for live train verification.
 
-## Repository layout (through Phase 3A)
+## Repository layout (through Phase 3B)
 
 ```text
 pyproject.toml
@@ -148,15 +148,16 @@ src/helperdisplay/
   app.py                      simulator runner, optional live data, CLI
   config.py                   schema, validation, atomic file-watching store
   state.py                    snapshots, geocode cache, freshness, atomic StateStore
-  limits.py                   provisional shared content-fit limits
+  limits.py                   finalised shared content-fit limits
   defaults/config.json        bundled safe defaults
   display/
     base.py                   adapter interface, Frame, Zone (648 x 480, 1-bit)
     simulator.py              writes PNG/zone/manifest artifacts
   render/
-    canvas.py                 1-bit canvas, bundled fonts, text fitting/warnings
+    canvas.py                 1-bit canvas with warning collection
+    fit.py                    shared font/wrapping/pixel-measured fit rules
     layout.py                 fixed 648 x 480 zones and geometry
-    dashboard.py              pure dashboard renderer (config + snapshots + clock)
+    dashboard.py              pure dashboard + shutdown frame renderers
     weather_icons.py          built-in monochrome vector icons
     fonts/                    DejaVu Sans / Sans Mono TTFs + licence
     placeholder.py            clearly marked Phase 1 diagnostic frame
@@ -188,4 +189,4 @@ tests/
 
 ## Next step
 
-Review Phase 2 and Phase 3A, then instruct Phase 3B (edge cases and fit/legibility rules), 3C (refresh policy and coordinator) and 3D (Waveshare V2 adapter and real-panel smoke test). Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.
+Review Phase 2 and Phase 3A/3B, then instruct Phase 3C (refresh policy and coordinator) and 3D (Waveshare V2 adapter and real-panel smoke test). Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.

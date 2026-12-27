@@ -1,22 +1,25 @@
-"""Content limits shared by the config schema and (from Phase 3) the renderer.
+"""Content limits shared by the config validator and the 648 x 480 renderer.
 
-The approved architecture leaves the exact fit limits to Phase 3, where they are
-finalised against the real 648 x 480 layout. The values here are deliberately
-generous enough for the documented example content and are the single source of
-truth enforced by the Phase 1 validator and web drafts. If Phase 3 changes a
-limit, change it here only.
+Finalised in Phase 3B against the real dashboard layout. Character bounds are a
+first gate; ``render/fit.py`` then checks the exact pixel width/wrapping of the
+text in its column, so any config accepted by the schema renders without
+truncation or overlap. Change a limit here only, and re-run the golden and
+schema tests if the layout itself changes.
 """
 
-# Weather blocks and station headings.
+# Weather blocks and station headings (single line).
 MAX_LOCATION_LABEL_CHARS = 24
 MAX_STATION_LABEL_CHARS = 24
 
-# Children's rota grid.
-MAX_CHILD_NAME_CHARS = 20
+# Children's rota grid (up to KIDS_MAX_LINES wrapped lines per cell).
+MAX_CHILD_NAME_CHARS = 16
 MAX_CHILD_ID_CHARS = 32
-MAX_UNIFORM_CHARS = 48
-MAX_ACTIVITY_CHARS = 36
+MAX_UNIFORM_CHARS = 28
+MAX_ACTIVITY_CHARS = 22
 MAX_ACTIVITIES_PER_SLOT = 3
+KIDS_MAX_LINES = 2
+KIDS_LINE_HEIGHT = 16
+KIDS_CELL_PADDING = 4
 
 # Bounded list sizes.
 MAX_STATIONS = 2

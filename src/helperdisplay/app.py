@@ -87,12 +87,14 @@ class SimulatorApp:
         wall_clock: Callable[[], datetime] | None = None,
         max_frames: int | None = None,
         data_service: DataService | None = None,
+        clock_synced: Callable[[], bool] | bool = True,
     ) -> None:
         if max_frames is not None and max_frames < 1:
             raise ValueError("max_frames must be at least 1")
         self.store = store
         self.display = display
         self.data_service = data_service
+        self._clock_synced = clock_synced
         self._wall_clock = wall_clock or (lambda: datetime.now(timezone.utc))
         self._max_frames = max_frames
         self._stop_event = threading.Event()
@@ -128,6 +130,7 @@ class SimulatorApp:
             state=state,
             status=status,
             web_address=detect_lan_url(config.web.port),
+            clock_synced=self._clock_synced() if callable(self._clock_synced) else self._clock_synced,
             trains_configured=self.data_service.trains.configured if self.data_service is not None else False,
         )
         self.display.refresh(frame, full_refresh=full_refresh)

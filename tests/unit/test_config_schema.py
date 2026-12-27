@@ -437,9 +437,17 @@ def test_activity_lists_are_bounded_and_non_empty_items(config_dict):
 def test_activity_items_are_trimmed_bounded_and_reject_blank_entries(config_dict):
     limit = limits.MAX_ACTIVITY_CHARS
     rota = config_dict["children"][0]["rota"]["mon"]
-    rota["after"] = ["  Football  ", "A" * limit]
+    rota["after"] = ["  Football  "]
     parsed = validate_config_data(config_dict)
-    assert list(parsed.children[0].rota.mon.after) == ["Football", "A" * limit]
+    assert list(parsed.children[0].rota.mon.after) == ["Football"]
+
+    rota["after"] = ["A" * limit]
+    assert list(validate_config_data(config_dict).children[0].rota.mon.after) == ["A" * limit]
+
+    rota["after"] = ["Football", "A" * 10]
+    assert list(validate_config_data(config_dict).children[0].rota.mon.after) == [
+        "Football", "A" * 10,
+    ]
 
     for bad in ("", "   ", "B" * (limit + 1), None, 3):
         rota["after"] = [bad]
@@ -447,6 +455,44 @@ def test_activity_items_are_trimmed_bounded_and_reject_blank_entries(config_dict
 
     rota["after"] = "Football"
     assert "children.0.rota.mon.after" in issue_paths(config_dict)
+
+
+def test_rota_rejects_content_that_does_not_fit_the_panel(config_dict):
+    """Finalised fit limits are pixel-measured against the real columns."""
+
+    bad_uniform = clone(config_dict)
+    bad_uniform["children"][0]["rota"]["mon"]["uniform"] = "W" * (limits.MAX_UNIFORM_CHARS + 1)
+    assert "children.0.rota.mon.uniform" in issue_paths(bad_uniform)
+
+    bad_after = clone(config_dict)
+    bad_after["children"][0]["rota"]["mon"]["uniform"] = ""
+    bad_after["children"][0]["rota"]["mon"]["after"] = [
+        "Football", "A" * limits.MAX_ACTIVITY_CHARS,
+    ]
+    assert "children.0.rota.mon.after" in issue_paths(bad_after)
+
+    bad_before = clone(config_dict)
+    bad_before["children"][0]["rota"]["mon"]["after"] = []
+    bad_before["children"][0]["rota"]["mon"]["before"] = [
+        "WWWWWWWWWW", "WWWWWWWWWW", "WWWWWWWWWW",
+    ]
+    assert "children.0.rota.mon.before" in issue_paths(bad_before)
+
+
+def test_display_labels_and_child_names_fit_the_panel(config_dict):
+    bad_label = clone(config_dict)
+    bad_label["weather"]["locations"]["home"]["label"] = "W" * limits.MAX_LOCATION_LABEL_CHARS
+    assert "weather.locations.home.label" in issue_paths(bad_label)
+
+    bad_name = clone(config_dict)
+    bad_name["children"][0]["name"] = "W" * (limits.MAX_CHILD_NAME_CHARS + 1)
+    assert "children.0.name" in issue_paths(bad_name)
+
+    good_label = clone(config_dict)
+    good_label["weather"]["locations"]["central_london"]["label"] = "Kensington High Street"
+    assert validate_config_data(good_label).weather.locations.central_london.label == (
+        "Kensington High Street"
+    )
 
 
 def test_rota_entry_rejects_missing_or_extra_fields(config_dict):

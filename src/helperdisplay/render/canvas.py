@@ -1,4 +1,4 @@
-"""1-bit canvas, bundled open-licence fonts and deterministic text fitting.
+"""1-bit canvas with deterministic, measured text drawing and warning collection.
 
 All drawing goes through :class:`Canvas` so that text measurement, overflow
 warnings and font selection are identical for e-ink frames and web previews.
@@ -6,30 +6,14 @@ warnings and font selection are identical for e-ink frames and web previews.
 
 from __future__ import annotations
 
-from functools import lru_cache
-from importlib import resources
-from typing import Mapping
+from collections.abc import Mapping
 
 from PIL import Image, ImageDraw, ImageFont
 
 from ..display.base import Frame, PANEL_HEIGHT, PANEL_WIDTH, Zone
+from .fit import ELLIPSIS, fit_text, get_font, text_width, wrap_lines
 
-ELLIPSIS = "..."
-
-
-@lru_cache(maxsize=None)
-def get_font(size: int, *, bold: bool = False, mono: bool = False) -> ImageFont.FreeTypeFont:
-    """Load one of the bundled DejaVu fonts at a fixed pixel size.
-
-    DejaVu Sans Mono is used for departure times and the clock so numerals are
-    tabular (fixed width) and do not jitter between minute updates.
-    """
-
-    stem = "DejaVuSansMono" if mono else "DejaVuSans"
-    if bold:
-        stem += "-Bold"
-    path = resources.files("helperdisplay.render").joinpath("fonts", f"{stem}.ttf")
-    return ImageFont.truetype(str(path), size=size)
+__all__ = ["Canvas", "ELLIPSIS", "get_font", "text_width", "wrap_lines"]
 
 
 class Canvas:
@@ -41,7 +25,7 @@ class Canvas:
         self.warnings: list[str] = []
 
     def text_width(self, text: str, font: ImageFont.ImageFont) -> float:
-        return self.draw.textlength(text, font=font)
+        return text_width(text, font)
 
     def warn(self, message: str) -> None:
         self.warnings.append(message)
@@ -56,15 +40,10 @@ class Canvas:
     ) -> str:
         """Return ``text`` or a tested ellipsis-truncated version that fits."""
 
-        if self.text_width(text, font) <= max_width:
-            return text
-        trimmed = text
-        while trimmed and self.text_width(trimmed + ELLIPSIS, font) > max_width:
-            trimmed = trimmed[:-1]
-        result = (trimmed.rstrip() + ELLIPSIS) if trimmed.strip() else ELLIPSIS
-        if warning:
+        fitted, truncated = fit_text(text, font, max_width)
+        if truncated and warning:
             self.warn(f"{warning}: text did not fit ({text!r})")
-        return result
+        return fitted
 
     def wrap_lines(
         self,
@@ -72,33 +51,7 @@ class Canvas:
         font: ImageFont.ImageFont,
         max_width: float,
     ) -> list[str]:
-        """Wrap on spaces, breaking over-long words only when necessary."""
-
-        lines: list[str] = []
-        current = ""
-        for word in text.split():
-            candidate = f"{current} {word}" if current else word
-            if self.text_width(candidate, font) <= max_width:
-                current = candidate
-                continue
-            if current:
-                lines.append(current)
-                current = ""
-            if self.text_width(word, font) <= max_width:
-                current = word
-                continue
-            # A single word wider than the column: break it by character.
-            piece = ""
-            for char in word:
-                if piece and self.text_width(piece + char, font) > max_width:
-                    lines.append(piece)
-                    piece = char
-                else:
-                    piece += char
-            current = piece
-        if current:
-            lines.append(current)
-        return lines or [""]
+        return wrap_lines(text, font, max_width)
 
     def text(
         self,
@@ -128,7 +81,7 @@ class Canvas:
         if max_width is not None:
             text = self.fit(text, font, max_width, warning=warning)
         if text:
-            self.draw.text((right - self.text_width(text, font), y), text, font=font, fill=0, anchor="lt")
+            self.draw.text((right - text_width(text, font), y), text, font=font, fill=0, anchor="lt")
 
     def line(self, x0: int, y0: int, x1: int, y1: int, *, width: int = 1) -> None:
         self.draw.line((x0, y0, x1, y1), fill=0, width=width)

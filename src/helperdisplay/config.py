@@ -42,6 +42,7 @@ from pydantic import (
 )
 
 from . import limits
+from .render import fit, layout
 
 logger = logging.getLogger(__name__)
 
@@ -267,6 +268,14 @@ class WeatherLocation(_Model):
     def mode(self) -> Literal["postcode", "coordinates"]:
         return "postcode" if self.postcode is not None else "coordinates"
 
+    @field_validator("label")
+    @classmethod
+    def _label_fits_panel(cls, value: str) -> str:
+        font = fit.get_font(13, bold=True)
+        if not fit.label_fits(value.upper(), font, layout.WEATHER_LABEL_MAX_WIDTH):
+            raise ValueError("label does not fit the weather column on the display")
+        return value
+
 
 class WeatherLocations(_Model):
     home: WeatherLocation
@@ -296,6 +305,14 @@ class StationConfig(_Model):
     ]
     enabled: _StrictBool
 
+    @field_validator("label")
+    @classmethod
+    def _label_fits_panel(cls, value: str) -> str:
+        font = fit.get_font(14, bold=True)
+        if not fit.label_fits(value.upper(), font, layout.TRAIN_HEADING_MAX_WIDTH):
+            raise ValueError("label does not fit the trains section on the display")
+        return value
+
 
 class TrainsConfig(_Model):
     central_london_crs: HubList
@@ -322,6 +339,27 @@ class RotaEntry(_Model):
     before: ActivityList
     after: ActivityList
 
+    @field_validator("uniform")
+    @classmethod
+    def _uniform_fits_panel(cls, value: str) -> str:
+        if not fit.kids_cell_fits(value, "uniform"):
+            raise ValueError("uniform note does not fit the Uniform / Pack column")
+        return value
+
+    @field_validator("before")
+    @classmethod
+    def _before_fits_panel(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if not fit.kids_cell_fits(", ".join(value), "before"):
+            raise ValueError("before-school activities do not fit the Before School column")
+        return value
+
+    @field_validator("after")
+    @classmethod
+    def _after_fits_panel(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if not fit.kids_cell_fits(", ".join(value), "after"):
+            raise ValueError("after-school activities do not fit the After School column")
+        return value
+
 
 class Rota(_Model):
     mon: RotaEntry
@@ -337,6 +375,13 @@ class ChildConfig(_Model):
     id: ChildId
     name: ChildName
     rota: Rota
+
+    @field_validator("name")
+    @classmethod
+    def _name_fits_panel(cls, value: str) -> str:
+        if not fit.kids_cell_fits(value, "child"):
+            raise ValueError("name does not fit the children column on the display")
+        return value
 
 
 class DisplayConfig(_Model):

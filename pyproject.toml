@@ -27,7 +27,7 @@ helperdisplay = "helperdisplay.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-helperdisplay = ["defaults/*.json"]
+helperdisplay = ["defaults/*.json", "render/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -9,15 +9,12 @@ module with the approved dashboard renderer.
 from __future__ import annotations
 
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageFont
 
 from ..config import Config
-from ..limits import WEEKDAYS
 from ..display.base import Frame, PANEL_HEIGHT, PANEL_WIDTH, Zone
-
-LONDON = ZoneInfo("Europe/London")
+from .layout import london_now, weekday_key
 
 # Fixed zone rectangles, all multiples of 8 px and non-overlapping.
 PLACEHOLDER_ZONES: dict[str, Zone] = {
@@ -54,18 +51,6 @@ def _fit_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, m
     while trimmed and _text_width(draw, trimmed + ellipsis, font) > max_width:
         trimmed = trimmed[:-1]
     return (trimmed.rstrip() + ellipsis) if trimmed.strip() else ellipsis
-
-
-def london_now(now: datetime) -> datetime:
-    if now.tzinfo is None:
-        raise ValueError("now must be timezone-aware")
-    return now.astimezone(LONDON)
-
-
-def weekday_key(now: datetime) -> str:
-    """Return the config rota key (mon..sun) for a Europe/London instant."""
-
-    return WEEKDAYS[london_now(now).weekday()]
 
 
 def _weather_line(label: str, location: object) -> str:

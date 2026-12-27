@@ -52,11 +52,16 @@ class Zone:
 
 @dataclass(frozen=True)
 class Frame:
-    """One complete 1-bit panel image plus its named zones."""
+    """One complete 1-bit panel image plus its named zones.
+
+    ``warnings`` carries layout/fit problems (for example truncated text) so
+    preview and golden-image tests can assert that content fits legibly.
+    """
 
     image: Image.Image
     zones: Mapping[str, Zone] = field(default_factory=dict)
     label: str = ""
+    warnings: tuple[str, ...] = ()
 
     def validate(self) -> None:
         if self.image.size != (PANEL_WIDTH, PANEL_HEIGHT):

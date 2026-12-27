@@ -142,6 +142,7 @@ class SimulatorDisplay(DisplayAdapter):
                 "width": frame.image.width,
                 "height": frame.image.height,
                 "mode": frame.image.mode,
+                "warnings": list(frame.warnings),
                 "zones": {name: zone.as_dict() for name, zone in frame.zones.items()},
             }
             zones_bytes = (json.dumps(zones_payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
@@ -156,6 +157,7 @@ class SimulatorDisplay(DisplayAdapter):
                 "latest": "latest.png",
                 "sha256": hashlib.sha256(png_bytes).hexdigest(),
                 "duration_ms": round((self._performance_counter() - started) * 1000.0, 3),
+                "warnings": zones_payload["warnings"],
                 "zones": zones_payload["zones"],
             }
             self._records.append(record)

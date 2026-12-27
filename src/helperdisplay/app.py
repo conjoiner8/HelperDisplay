@@ -1,19 +1,19 @@
 """Process entry point.
 
 This phase provides simulator mode: it loads and watches ``config.json``,
-renders the clearly marked placeholder frame whenever the config changes and
-on each minute tick, and records frames through the simulator display adapter.
-Optional live data (postcode lookup, Open-Meteo weather and National Rail
-departures, with caching and status output) is wired in when a ``DataService``
-is supplied; it stays disabled by default so tests and offline development
-never touch the network. The web UI, final renderer and hardware adapter
-arrive in later phases.
+renders the approved dashboard whenever the config changes and on each minute
+tick, and records frames through the simulator display adapter. Optional live
+data (postcode lookup, Open-Meteo weather and National Rail departures, with
+caching and status output) is wired in when a ``DataService`` is supplied; it
+stays disabled by default so tests and offline development never touch the
+network. The web UI and hardware adapter arrive in later phases.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import socket
 import threading
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
@@ -23,7 +23,7 @@ from .config import ConfigEvent, ConfigStore, DEFAULT_WATCH_INTERVAL_SECONDS
 from .display.base import DisplayAdapter
 from .display.simulator import SimulatorDisplay
 from .providers.service import DataService, build_data_service
-from .render.placeholder import render_placeholder_frame
+from .render.dashboard import render_dashboard_frame
 from .state import StateStore
 
 logger = logging.getLogger(__name__)
@@ -35,8 +35,37 @@ DEFAULT_DEV_STATE_PATH = DEV_STATE_DIR / "state.json"
 DEFAULT_DEV_STATUS_PATH = DEV_STATE_DIR / "status.json"
 
 
+def detect_lan_url(port: int) -> str | None:
+    """Return ``http://<primary-LAN-IP>:<port>``, or None when offline.
+
+    A UDP connect does not send packets; it only asks the OS which local
+    interface would reach the internet, which is the usual primary LAN address.
+    """
+
+    address: str | None = None
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("8.8.8.8", 80))
+            address = probe.getsockname()[0]
+    except OSError:
+        address = None
+    if not address or address.startswith("127."):
+        address = None
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                candidate = info[4][0]
+                if candidate and not candidate.startswith("127."):
+                    address = candidate
+                    break
+        except OSError:
+            pass
+    if address is None:
+        return None
+    return f"http://{address}:{port}"
+
+
 class SimulatorApp:
-    """Development runner: config store + watcher + placeholder renderer + simulator.
+    """Development runner: config store + watcher + dashboard renderer + simulator.
 
     ``run(once=True)`` loads (bootstrapping config if needed), paints a single
     full-refresh frame and exits. Long-running mode paints a partial refresh
@@ -91,11 +120,15 @@ class SimulatorApp:
 
     def _paint(self, *, full_refresh: bool) -> None:
         config = self.store.config
-        frame = render_placeholder_frame(
+        state = self.data_service.state_store.state if self.data_service is not None else None
+        status = self.data_service.status(config) if self.data_service is not None else None
+        frame = render_dashboard_frame(
             config,
             now=self._wall_clock(),
-            revision=self.store.revision,
-            source=self.store.last_applied_source or "boot",
+            state=state,
+            status=status,
+            web_address=detect_lan_url(config.web.port),
+            trains_configured=self.data_service.trains.configured if self.data_service is not None else False,
         )
         self.display.refresh(frame, full_refresh=full_refresh)
         self._refresh_count += 1
@@ -203,7 +236,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--simulator",
         action="store_true",
-        help="run with the simulator display adapter and placeholder frame (required)",
+        help="run with the simulator display adapter and dashboard renderer (required)",
     )
     parser.add_argument(
         "--config",

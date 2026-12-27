@@ -71,7 +71,8 @@ def test_simulator_app_once_bootstraps_config_and_paints_one_full_frame(tmp_path
     records = manifest(tmp_path / "sim")
     assert len(records) == 1
     assert records[0]["full_refresh"] is True
-    assert records[0]["label"] == "phase1-placeholder"
+    assert records[0]["label"] == "dashboard"
+    assert records[0]["warnings"] == []
     with Image.open(tmp_path / "sim" / "latest.png") as image:
         assert image.size == (648, 480)
         assert image.mode == "1"

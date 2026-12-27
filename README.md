@@ -6,7 +6,7 @@ It will show the time and date, weather for home (postcode SM6 0BB) and central 
 
 ## Status
 
-**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. Phases 3–6 have not started.
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phase 3A (dashboard renderer foundation / happy path)** is implemented; Phases 3B–3D, 4–6 have not started.
 
 Phase 1 delivered:
 
@@ -27,7 +27,7 @@ Phase 2 delivered:
 
 **Phase 2 live sign-off caveat:** postcode lookup (SM6 0BB, SE1 9SP) and Open-Meteo weather were smoke-tested live. Real authenticated WLT/CSH train boards could not be verified because `HELPERDISPLAY_RDM_CONSUMER_KEY` is not yet installed; train parsing/filtering is covered by sanitised fixtures and must be checked against live boards with the key before Phase 2 is signed off. When calling points from the public board are incomplete, the service-details fallback noted in the architecture may still be needed.
 
-The simulator still paints the **placeholder frame**; live data is fetched, cached and reported in `status.json` but is not drawn on the display until Phase 3. No final dashboard renderer, hardware driver, web UI or systemd units exist yet.
+**Phase 3A delivered:** a pure 648 × 480 1-bit dashboard renderer with fixed 8 px-aligned zones, bundled DejaVu open-licence fonts, vector weather icons, text-fitting warnings and a deterministic golden PNG test. Simulator mode now paints the dashboard (including live weather and trains when `--live-data` is used); the Phase 1 placeholder remains only as a test/diagnostic helper. Edge-case/stale-data states (3B), refresh policy (3C) and the real-panel adapter (3D) are still to come, as are the web UI and deployment units.
 
 ## Quick start (development)
 
@@ -115,7 +115,8 @@ The suite covers:
 
 - **Schema:** approved defaults, strict types, postcode normalisation and exclusivity with manual coordinates, label/text limits, weekday completeness, unique CRS/hub/child rules, bounded refresh and port settings, JSON/UTF-8 error reporting.
 - **Config store:** first-run bootstrap, boot fallback order (`config.json` → `.bak` → bundled defaults), atomic saves and backup rotation, failed-write safety, invalid-save rejection, valid/invalid/missing direct edits, same-size content-hash detection, background watcher, listener isolation, restore.
-- **Simulator:** 1-bit frame contract, fixed 8 px-aligned placeholder zones, locale-aware weekday selection, simulator artifacts, minute-tick and config-change repaint behaviour, one-shot CLI, optional live-data one-shot/background wiring with injected fake providers.
+- **Simulator:** 1-bit frame contract, fixed 8 px-aligned zones, locale-aware weekday selection, simulator artifacts, minute-tick and config-change repaint behaviour, one-shot CLI, optional live-data one-shot/background wiring with injected fake providers.
+- **Dashboard renderer (3A):** golden 648 × 480 1-bit PNG, zone bounds, fit warnings, deterministic output, weekday rota selection and ellipsis truncation.
 - **Provider transport:** timeouts, bounded retry/backoff and deadline enforcement, retryable vs permanent status codes, invalid JSON, sanitised errors without secret headers or upstream bodies.
 - **Postcodes:** normalisation/validation, response parsing, cache reuse and persistence, forced refresh, failure retention, not-found/transient/malformed/timeout handling, single-flight.
 - **Weather:** WMO code mapping (including unknown codes), response validation, coordinate-only requests, per-location caching, freshness at 3 hours, refresh interval boundaries, backoff/cap and recovery, unresolved locations, manual coordinates, single-flight, persistence.
@@ -135,7 +136,7 @@ Production path on the Pi (Phase 5): `/var/lib/helperdisplay/config.json`. In de
 - Direct edits are polled every 2 seconds by default using mtime, size and SHA-256 of the file. Self-writes are ignored.
 - No secrets belong in `config.json` or `state.json`; the Rail Data Marketplace key is read only from `HELPERDISPLAY_RDM_CONSUMER_KEY` and remains an owner action for live train verification.
 
-## Repository layout (through Phase 2)
+## Repository layout (through Phase 3A)
 
 ```text
 pyproject.toml
@@ -153,6 +154,11 @@ src/helperdisplay/
     base.py                   adapter interface, Frame, Zone (648 x 480, 1-bit)
     simulator.py              writes PNG/zone/manifest artifacts
   render/
+    canvas.py                 1-bit canvas, bundled fonts, text fitting/warnings
+    layout.py                 fixed 648 x 480 zones and geometry
+    dashboard.py              pure dashboard renderer (config + snapshots + clock)
+    weather_icons.py          built-in monochrome vector icons
+    fonts/                    DejaVu Sans / Sans Mono TTFs + licence
     placeholder.py            clearly marked Phase 1 diagnostic frame
   providers/
     http.py                   shared JSON HTTP client (timeouts, retries, sanitised errors)
@@ -165,11 +171,12 @@ src/helperdisplay/
 tests/
   conftest.py
   fixtures/                   sanitised postcode/weather/train JSON fixtures
+  golden/                     deterministic 648 x 480 dashboard PNG and layout tests
   unit/                       schema, store, state, providers, service, placeholder/simulator
   integration/                simulator app loop/CLI and optional live-data wiring
 ```
 
-`display/waveshare_5in83_v2.py`, the real renderer, web UI and deployment units are intentionally absent until their phases. `state.py` and `providers/service.py` currently provide the data/status layer; the scheduler, web API and renderer will consume it in Phases 3–4.
+`display/waveshare_5in83_v2.py`, the refresh coordinator, web UI and deployment units are intentionally absent until their phases. `state.py` and `providers/service.py` provide the data/status layer; the scheduler and web API are added in Phases 3C–4.
 
 ## Planning documents
 
@@ -181,4 +188,4 @@ tests/
 
 ## Next step
 
-Review Phase 2 and, if it looks right, instruct Phase 3 (dashboard renderer, display adapter and refresh policy). Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.
+Review Phase 2 and Phase 3A, then instruct Phase 3B (edge cases and fit/legibility rules), 3C (refresh policy and coordinator) and 3D (Waveshare V2 adapter and real-panel smoke test). Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.

@@ -814,3 +814,50 @@ def test_build_data_service_wires_providers_and_environment(tmp_path):
         train_base_url="https://arg.example.test/base",
     )
     assert custom_base.trains.base_url == "https://arg.example.test/base"
+    assert service._align_train_polls is True
+
+
+def test_data_change_callback_and_boundary_aligned_train_polls(tmp_path):
+    world = make_world(tmp_path)
+    notifications = threading.Event()
+    world.data.set_data_change_callback(notifications.set)
+    store = ConfigStore(tmp_path / "config.json", watch_interval=0.02)
+    store.load()
+    assert store.config is not None
+
+    world.data.refresh_all(store.config)
+    assert notifications.is_set()
+    notifications.clear()
+
+    world.data.set_data_change_callback(None)
+    world.data.refresh_due(store.config)
+    assert not notifications.is_set()
+
+    # Train polls target the wall-clock minute minus a few seconds (UTC-based so
+    # DST changes never produce a duplicate or skipped poll).
+    aligned = DataService(
+        world.store,
+        world.postcodes,
+        world.weather,
+        world.trains,
+        clock=lambda: FIXED,
+        align_train_polls=True,
+        train_poll_seconds=60.0,
+    )
+    assert aligned._align_train_polls is True
+    assert aligned._aligned_train_wait(FIXED) == pytest.approx(57.0)  # 14:31:00 - 3 s
+    assert aligned._aligned_train_wait(FIXED + timedelta(seconds=58)) == pytest.approx(59.0)
+    bst = datetime(2026, 7, 1, 13, 59, 30, tzinfo=timezone(timedelta(hours=1)))  # 12:59:30 UTC
+    assert aligned._aligned_train_wait(bst) == pytest.approx(27.0)  # 13:00 UTC - 3 s
+
+    # Short poll cadences keep their monotonic interval (used by fast tests).
+    fast = DataService(
+        world.store,
+        world.postcodes,
+        world.weather,
+        world.trains,
+        clock=lambda: FIXED,
+        train_poll_seconds=0.12,
+        align_train_polls=True,
+    )
+    assert fast._align_train_polls is False

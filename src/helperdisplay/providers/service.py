@@ -17,7 +17,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
@@ -47,6 +47,7 @@ logger = logging.getLogger(__name__)
 LONDON = ZoneInfo("Europe/London")
 DEFAULT_TRAIN_POLL_SECONDS = 60.0
 DEFAULT_WEATHER_RECHECK_SECONDS = 60.0
+TRAIN_POLL_LEAD_SECONDS = 3.0
 
 ResolutionStatus = Literal["resolved", "cached", "coordinates", "unresolved"]
 
@@ -117,11 +118,16 @@ class DataService:
         train_deadline_seconds: float = DEFAULT_POLL_DEADLINE_SECONDS,
         weather_recheck_seconds: float = DEFAULT_WEATHER_RECHECK_SECONDS,
         status_path: Path | str | None = None,
+        on_data_change: Callable[[], None] | None = None,
+        align_train_polls: bool = False,
+        train_poll_lead_seconds: float = TRAIN_POLL_LEAD_SECONDS,
     ) -> None:
         if not state_store.loaded:
             raise ValueError("StateStore.load() must be called before creating DataService")
         if train_poll_seconds <= 0 or train_deadline_seconds <= 0 or weather_recheck_seconds <= 0:
             raise ValueError("intervals and deadlines must be positive")
+        if train_poll_lead_seconds < 0:
+            raise ValueError("train_poll_lead_seconds must be non-negative")
         self.state_store = state_store
         self.postcodes = postcodes
         self.weather = weather
@@ -132,6 +138,9 @@ class DataService:
         self._train_deadline_seconds = float(train_deadline_seconds)
         self._weather_recheck_seconds = float(weather_recheck_seconds)
         self._status_path = Path(status_path) if status_path is not None else None
+        self._on_data_change = on_data_change
+        self._align_train_polls = bool(align_train_polls) and self._train_poll_seconds >= 30.0
+        self._train_poll_lead_seconds = float(train_poll_lead_seconds)
 
         self._guard = threading.RLock()
         self._resolutions: dict[str, LocationResolution] = {}
@@ -502,14 +511,39 @@ class DataService:
             },
         }
 
+    def set_data_change_callback(self, callback: Callable[[], None] | None) -> None:
+        """Register a callback fired whenever new data or status is available."""
+
+        with self._guard:
+            self._on_data_change = callback
+
     def _write_status(self, status: Mapping[str, Any]) -> None:
         path = self._status_path
-        if path is None:
-            return
-        try:
-            _write_json_atomic(path, status)
-        except OSError as error:
-            logger.warning("could not write data status file %s: %s", path, error)
+        if path is not None:
+            try:
+                _write_json_atomic(path, status)
+            except OSError as error:
+                logger.warning("could not write data status file %s: %s", path, error)
+        callback = self._on_data_change
+        if callback is not None:
+            try:
+                callback()
+            except Exception:  # noqa: BLE001 - a UI/coordinator error must not break data
+                logger.exception("data change notification failed")
+
+    def _aligned_train_wait(self, current: datetime) -> float:
+        """Seconds until the next wall-clock minute minus the poll lead time.
+
+        Anchoring on UTC keeps the schedule continuous across Europe/London DST
+        transitions. The hard poll deadline means a slow upstream cannot hold up
+        the minute tick even if it misses this target.
+        """
+
+        utc = current.astimezone(timezone.utc)
+        boundary = utc.replace(second=0, microsecond=0) + timedelta(minutes=1)
+        if (boundary - utc).total_seconds() <= self._train_poll_lead_seconds:
+            boundary += timedelta(minutes=1)
+        return max(0.05, (boundary - utc).total_seconds() - self._train_poll_lead_seconds)
 
     # -- background runtime -------------------------------------------------
 
@@ -578,7 +612,11 @@ class DataService:
                     config = store.config
                     current = _now_utc(None, self._clock)
                     self.refresh_all(config, refresh_postcodes=False, now=current)
-                    next_train = self._monotonic() + self._train_poll_seconds
+                    next_train = self._monotonic() + (
+                        self._aligned_train_wait(current)
+                        if self._align_train_polls
+                        else self._train_poll_seconds
+                    )
                     continue
 
                 if config is None:
@@ -599,7 +637,11 @@ class DataService:
                         now=current,
                         deadline_seconds=self._train_deadline_seconds,
                     )
-                    next_train = self._monotonic() + self._train_poll_seconds
+                    next_train = self._monotonic() + (
+                        self._aligned_train_wait(current)
+                        if self._align_train_polls
+                        else self._train_poll_seconds
+                    )
                     self._write_status(self.status(config, now=current))
 
                 current = _now_utc(None, self._clock)
@@ -625,6 +667,8 @@ def build_data_service(
     env: Mapping[str, str] | None = None,
     train_api_key: str | None = None,
     train_base_url: str | None = None,
+    on_data_change: Callable[[], None] | None = None,
+    align_train_polls: bool = True,
 ) -> DataService:
     """Construct the default live providers wired to one state store."""
 
@@ -655,4 +699,6 @@ def build_data_service(
         trains,
         clock=clock,
         status_path=status_path,
+        on_data_change=on_data_change,
+        align_train_polls=align_train_polls,
     )

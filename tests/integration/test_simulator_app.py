@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from PIL import Image
@@ -98,15 +98,30 @@ def test_simulator_app_can_run_again_after_stopping(tmp_path):
 
 
 def test_minute_tick_paints_partial_refresh_and_max_frames_stops(tmp_path):
+    # Step the fake clock across a minute boundary so the header clock pixels
+    # actually change on the tick.
+    clock = {"now": NEAR_MINUTE_UTC}
     store = ConfigStore(tmp_path / "config.json", watch_interval=0.02)
     display = SimulatorDisplay(tmp_path / "sim")
-    app = SimulatorApp(store, display, wall_clock=lambda: NEAR_MINUTE_UTC, max_frames=2)
+    app = SimulatorApp(
+        store, display, wall_clock=lambda: clock["now"], max_frames=2, ntp_wait_seconds=0
+    )
 
-    app.run()
+    thread, errors = run_in_thread(app)
+    try:
+        wait_until(lambda: app.refresh_count >= 1, message="initial frame was not painted")
+        clock["now"] = NEAR_MINUTE_UTC + timedelta(minutes=1)
+        app.request_refresh(reason="minute")
+        thread.join(timeout=4.0)
+    finally:
+        app.request_stop()
+        thread.join(timeout=4.0)
 
     records = manifest(tmp_path / "sim")
     assert app.refresh_count == 2
     assert [r["full_refresh"] for r in records] == [True, False]
+    assert not thread.is_alive()
+    assert errors == []
     assert not app.running
     assert not store.watching
 

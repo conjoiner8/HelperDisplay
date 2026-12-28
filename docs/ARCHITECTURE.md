@@ -6,7 +6,7 @@ Version 1.0 is the approved technical design. It incorporates the feedback and c
 
 This document explains how the system will be built. Product behaviour and scope are in [PLAN.md](PLAN.md); the decision log is in [DECISIONS.md](DECISIONS.md). Where this document names a specific pin, path, service or station code, it is the approved design to be verified during Phase 1/2/3 and at hardware bring-up.
 
-**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 2 live train-board verification is pending the Rail Data Marketplace Consumer key; postcode and weather providers were smoke-tested live. Phases 3–6 have not started and begin only when explicitly instructed. Phase 2 implementation choices (state schema, timeouts, backoff caps, endpoint details and CLI opt-in) are recorded in [DECISIONS.md](DECISIONS.md#4-phase-2-implementation-notes-for-review).
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 2 live train-board verification is pending the Rail Data Marketplace Consumer key; postcode and weather providers were smoke-tested live. **Phase 3A (renderer foundation), 3B (edge cases/fit rules) and 3C (refresh policy and coordinator) are implemented;** Phase 3D (Waveshare V2 adapter and real-panel smoke test) and Phases 4–6 have not started and begin only when explicitly instructed. Implementation choices are recorded in [DECISIONS.md](DECISIONS.md#6-phase-3a3b-implementation-notes-for-review).
 
 ## 1. Target platform and constraints
 
@@ -169,6 +169,8 @@ Manual-coordinate mode bypasses postcodes.io entirely. A postcode is never sent 
 - LAN address: the app finds the primary IPv4 address each render/network change and composes `http://<ip>:<port>`. If no LAN address is available, the footer shows `Wi-Fi not connected`. mDNS (`helperdisplay.local`) is an optional convenience, not the primary address; a DHCP reservation is recommended.
 
 ## 4. Refresh engine
+
+**Phase 3C implementation:** `scheduler.py` (`RefreshCoordinator`) implements this refresh engine ahead of the 3D hardware adapter. It is the sole owner of display-adapter calls on one worker thread, evaluates `Frame.zones` pixel diffs to choose full/partial/no-op, coalesces queued requests, waits for NTP at boot, performs bounded panel reinitialisation on errors and paints `render_shutdown_frame()` full on clean shutdown. `app.py` wires it to the config store, optional `DataService` and simulator display adapter; the 3D Waveshare adapter will implement the same `DisplayAdapter` interface without changing the policy.
 
 ### 4.1 Triggers and cadence
 
@@ -451,6 +453,6 @@ Acceptance criteria are listed in [PLAN.md](PLAN.md#9-acceptance-criteria-for-v1
 
 ## 11. Approval and next step
 
-All decisions and confirmations are recorded in [DECISIONS.md](DECISIONS.md); the plan and this architecture were approved as v1.0 on 25 December 2026. Phase 1 (foundation) and Phase 2 (data adapters) have been implemented and await owner review; Phase 2 live train-board sign-off is pending the Rail Data Marketplace Consumer key. Phases 3–6 begin only on the owner's instruction.
+All decisions and confirmations are recorded in [DECISIONS.md](DECISIONS.md); the plan and this architecture were approved as v1.0 on 25 December 2026. Phase 1 (foundation), Phase 2 (data adapters) and Phase 3A/3B/3C (renderer, edge cases/fit rules, refresh policy and coordinator) have been implemented and await owner review; Phase 2 live train-board sign-off is pending the Rail Data Marketplace Consumer key. Phase 3D and Phases 4–6 begin only on the owner's instruction.
 
 The remaining external action is the owner's registration for Rail Data Marketplace so the Consumer key can be installed on the Pi during setup; it must not be committed to the repository or sent in chat.

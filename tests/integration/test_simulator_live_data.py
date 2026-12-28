@@ -264,7 +264,11 @@ def test_long_running_simulator_starts_and_stops_data_runtime(tmp_path):
         wait_until(
             lambda: world.store.state.weather["home"].resolved_label == "Live Data Home"
             and world.network.count("api.open-meteo.com") == initial_weather + 2
-            and app.refresh_count >= 2,
+            and app.refresh_count >= 2
+            and json.loads(world.status_path.read_text(encoding="utf-8"))["weather"]["home"][
+                "snapshot"
+            ]["resolved_label"]
+            == "Live Data Home",
             message="config save did not trigger a data refresh",
         )
         assert world.network.count("api.postcodes.io") == 2

@@ -6,7 +6,7 @@ It will show the time and date, weather for home (postcode SM6 0BB) and central 
 
 ## Status
 
-**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phases 3A (renderer foundation) and 3B (edge cases and fit/legibility rules)** are implemented; Phases 3C–3D and 4–6 have not started.
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phases 3A (renderer foundation), 3B (edge cases and fit/legibility rules) and 3C (refresh policy and coordinator)** are implemented; Phases 3D and 4–6 have not started.
 
 Phase 1 delivered:
 
@@ -27,7 +27,9 @@ Phase 2 delivered:
 
 **Phase 2 live sign-off caveat:** postcode lookup (SM6 0BB, SE1 9SP) and Open-Meteo weather were smoke-tested live. Real authenticated WLT/CSH train boards could not be verified because `HELPERDISPLAY_RDM_CONSUMER_KEY` is not yet installed; train parsing/filtering is covered by sanitised fixtures and must be checked against live boards with the key before Phase 2 is signed off. When calling points from the public board are incomplete, the service-details fallback noted in the architecture may still be needed.
 
-**Phase 3A + 3B delivered:** a pure 648 × 480 1-bit dashboard renderer with fixed 8 px-aligned zones, bundled DejaVu open-licence fonts, vector weather icons and deterministic golden PNGs for normal, stale/offline, unresolved-location/unsynced-clock, empty-section and shutdown states. Finalised character limits plus shared pixel-measured fit checks in `render/fit.py` ensure any config accepted by the schema renders without truncation or overlap. Simulator mode paints the dashboard (including live weather and trains when `--live-data` is used); the Phase 1 placeholder remains only as a test/diagnostic helper. Refresh policy (3C), the real-panel adapter (3D), web UI and deployment units are still to come.
+**Phase 3A + 3B delivered:** a pure 648 × 480 1-bit dashboard renderer with fixed 8 px-aligned zones, bundled DejaVu open-licence fonts, vector weather icons and deterministic golden PNGs for normal, stale/offline, unresolved-location/unsynced-clock, empty-section and shutdown states. Finalised character limits plus shared pixel-measured fit checks in `render/fit.py` ensure any config accepted by the schema renders without truncation or overlap. Simulator mode paints the dashboard (including live weather and trains when `--live-data` is used); the Phase 1 placeholder remains only as a test/diagnostic helper.
+
+**Phase 3C delivered:** `scheduler.py` owns the minute clock and every panel operation, with exact zone-level pixel diffing, full/partial/no-op decisions, refresh coalescing, NTP waiting state, bounded panel-error recovery and the clean-shutdown frame. Simulator mode now exercises the full refresh policy; the real-panel adapter (3D), web UI and deployment units are still to come.
 
 ## Quick start (development)
 
@@ -59,11 +61,29 @@ The first run creates `.helperdisplay-dev/config.json` from the bundled defaults
 | `zones.json` | Named zone rectangles for the latest frame |
 | `manifest.jsonl` | One record per refresh (time, full/partial, label, SHA-256, duration) |
 
-Run continuously (full refresh on start and on every applied config change; partial refresh on each minute tick; Ctrl+C to stop):
+Run continuously (full refresh on start and on every applied config change; minute-aligned partial updates with periodic full refreshes; Ctrl+C to stop):
 
 ```powershell
 .\.venv\Scripts\python.exe -m helperdisplay --simulator
 ```
+
+## Phase 3C: refresh policy and coordinator
+
+`src/helperdisplay/scheduler.py` implements the approved e-ink policy. All panel access happens on one worker thread, so refreshes never overlap; requests arriving while the panel is busy are coalesced into a single pending frame (highest priority wins), and a new desired frame replaces any queued-but-not-started frame.
+
+| Trigger | Panel action |
+| --- | --- |
+| Boot (first frame) | **Full** refresh to establish a clean baseline; waits up to `--ntp-wait` (20 s default) for NTP and otherwise paints the "Waiting for network time" state until sync arrives |
+| Every minute, aligned to the wall clock (UTC ticks, displayed in `Europe/London`) | **Partial** refresh when any zone's pixels changed, otherwise **no panel operation** |
+| Periodic clean-up | **Full** refresh when `display.full_refresh_minutes` (5–60, default 10) have elapsed or that many partials have accumulated; both counters reset |
+| Applied config change (web save or valid direct edit), midnight rota rollover | **Full** refresh |
+| Invalid direct config edit | No repaint; working config and last painted frame stay active |
+| Weather refresh, postcode resolution or train poll produces new data | Repaint under the normal policy (partial unless periodic/rollover due) |
+| Shutdown (SIGTERM or Ctrl+C) | Finish any in-flight refresh, paint `render_shutdown_frame()` with a **full** refresh, then close the panel |
+
+Zone-level pixel diffing uses `Frame.zones` (`header`, `weather`, `trains`, `kids`, `footer`), so unchanged zones are never redrawn. The V1 adapter path sends full-frame partial updates (no narrow windows yet). Panel errors are logged and trigger a bounded reinitialise plus a full-refresh baseline; if the panel remains unusable, the coordinator exits so systemd restarts the service with backoff instead of retrying in a tight loop. Refresh metrics (`refresh_count`, full/partial/no-op counts, `partial_since_full`, last action/reason/changed zones, NTP sync state, error and shutdown state) are exposed through `app.status()` for the Phase 4 status page.
+
+With `--live-data`, train polls are scheduled to finish just before the minute boundary (3 s lead) under the existing 8 s hard poll deadline, and new weather/train/postcode data triggers a repaint without holding up the minute tick.
 
 `python scripts/dev_simulator.py --once` is an equivalent wrapper that works from a source checkout even before installing the package.
 
@@ -73,7 +93,7 @@ While the simulator runs, editing `.helperdisplay-dev/config.json` directly has 
 - an **invalid** edit is left untouched on disk, reported in the log and in the store's status, and does **not** replace the working config or repaint the last good frame;
 - a later valid edit recovers automatically.
 
-Useful simulator options: `--config PATH`, `--output DIR`, `--watch-interval SECONDS`, `--once`, `--max-frames N`, `--log-level DEBUG`, plus the Phase 2 live-data options below.
+Useful simulator options: `--config PATH`, `--output DIR`, `--watch-interval SECONDS`, `--ntp-wait SECONDS`, `--once`, `--max-frames N`, `--log-level DEBUG`, plus the Phase 2 live-data options below.
 
 ## Phase 2: live data, state and status
 
@@ -117,6 +137,7 @@ The suite covers:
 - **Config store:** first-run bootstrap, boot fallback order (`config.json` → `.bak` → bundled defaults), atomic saves and backup rotation, failed-write safety, invalid-save rejection, valid/invalid/missing direct edits, same-size content-hash detection, background watcher, listener isolation, restore.
 - **Simulator:** 1-bit frame contract, fixed 8 px-aligned zones, locale-aware weekday selection, simulator artifacts, minute-tick and config-change repaint behaviour, one-shot CLI, optional live-data one-shot/background wiring with injected fake providers.
 - **Dashboard renderer (3A/3B):** golden 648 × 480 1-bit PNGs (normal, stale/offline, unresolved location + unsynced clock, empty sections, shutdown), zone bounds, zero-warning fit validation across all weekdays and WMO codes, finalised schema limits and defensive ellipsis warnings.
+- **Refresh policy and coordinator (3C):** UTC/DST-safe minute alignment, exact zone pixel diffing, full/partial/no-op policy matrix, periodic cleanup by time or partial count, midnight rota rollover, NTP wait/timeout/sync repaint, request coalescing and non-overlap, bounded panel reinitialise on persistent failure, data-change repaint, boundary-aligned train polls and clean shutdown frame.
 - **Provider transport:** timeouts, bounded retry/backoff and deadline enforcement, retryable vs permanent status codes, invalid JSON, sanitised errors without secret headers or upstream bodies.
 - **Postcodes:** normalisation/validation, response parsing, cache reuse and persistence, forced refresh, failure retention, not-found/transient/malformed/timeout handling, single-flight.
 - **Weather:** WMO code mapping (including unknown codes), response validation, coordinate-only requests, per-location caching, freshness at 3 hours, refresh interval boundaries, backoff/cap and recovery, unresolved locations, manual coordinates, single-flight, persistence.
@@ -136,7 +157,7 @@ Production path on the Pi (Phase 5): `/var/lib/helperdisplay/config.json`. In de
 - Direct edits are polled every 2 seconds by default using mtime, size and SHA-256 of the file. Self-writes are ignored.
 - No secrets belong in `config.json` or `state.json`; the Rail Data Marketplace key is read only from `HELPERDISPLAY_RDM_CONSUMER_KEY` and remains an owner action for live train verification.
 
-## Repository layout (through Phase 3B)
+## Repository layout (through Phase 3C)
 
 ```text
 pyproject.toml
@@ -147,6 +168,7 @@ src/helperdisplay/
   __main__.py                 python -m helperdisplay
   app.py                      simulator runner, optional live data, CLI
   config.py                   schema, validation, atomic file-watching store
+  scheduler.py                minute clock, refresh policy and display coordinator
   state.py                    snapshots, geocode cache, freshness, atomic StateStore
   limits.py                   finalised shared content-fit limits
   defaults/config.json        bundled safe defaults
@@ -177,7 +199,7 @@ tests/
   integration/                simulator app loop/CLI and optional live-data wiring
 ```
 
-`display/waveshare_5in83_v2.py`, the refresh coordinator, web UI and deployment units are intentionally absent until their phases. `state.py` and `providers/service.py` provide the data/status layer; the scheduler and web API are added in Phases 3C–4.
+`display/waveshare_5in83_v2.py`, the web UI and deployment units are intentionally absent until their phases. `state.py` and `providers/service.py` provide the data/status layer; `scheduler.py` owns the refresh policy and panel lifecycle, and the web API is added in Phase 4.
 
 ## Planning documents
 
@@ -189,4 +211,4 @@ tests/
 
 ## Next step
 
-Review Phase 2 and Phase 3A/3B, then instruct Phase 3C (refresh policy and coordinator) and 3D (Waveshare V2 adapter and real-panel smoke test). Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.
+Review Phase 2 and Phase 3A/3B/3C, then instruct Phase 3D (Waveshare V2 adapter and real-panel smoke test) and Phase 4 (web UI). Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.

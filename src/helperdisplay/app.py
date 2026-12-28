@@ -1,10 +1,10 @@
-"""Process entry point and simulator runner.
+"""Process entry point, simulator runner and hardware bring-up smoke test.
 
 This phase wires the config store, optional live ``DataService``, pure dashboard
-renderer, refresh coordinator (3C) and simulator display adapter together. The
-coordinator owns the minute clock, full/partial/no-op policy, NTP waiting state
-and the clean-shutdown frame. Plain simulator runs stay offline; hardware
-(Waveshare V2) and the LAN web UI arrive in 3D and Phase 4.
+renderer, refresh coordinator (3C), simulator display adapter and Waveshare V2
+hardware adapter (3D) together. The coordinator owns the minute clock,
+full/partial/no-op policy, NTP waiting state and the clean-shutdown frame. The
+LAN web UI arrives in Phase 4.
 """
 
 from __future__ import annotations
@@ -13,14 +13,16 @@ import argparse
 import logging
 import signal
 import socket
+import time
 from collections.abc import Callable, Sequence
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from .config import ConfigEvent, ConfigStore, DEFAULT_WATCH_INTERVAL_SECONDS
 from .display.base import DisplayAdapter, Frame
 from .display.simulator import SimulatorDisplay
+from .display.waveshare_5in83_v2 import DEFAULT_BUSY_TIMEOUT_SECONDS, Waveshare5in83V2Display
 from .providers.service import DataService, build_data_service
 from .render.dashboard import render_dashboard_frame, render_shutdown_frame
 from .scheduler import DEFAULT_NTP_WAIT_SECONDS, RefreshCoordinator
@@ -33,6 +35,7 @@ DEFAULT_DEV_CONFIG_PATH = DEV_STATE_DIR / "config.json"
 DEFAULT_DEV_OUTPUT_DIR = DEV_STATE_DIR / "simulator"
 DEFAULT_DEV_STATE_PATH = DEV_STATE_DIR / "state.json"
 DEFAULT_DEV_STATUS_PATH = DEV_STATE_DIR / "status.json"
+PRODUCTION_CONFIG_PATH = Path("/var/lib/helperdisplay/config.json")
 
 
 def detect_lan_url(port: int) -> str | None:
@@ -249,6 +252,90 @@ class SimulatorApp:
 
 
 # ---------------------------------------------------------------------------
+# Real-panel bring-up smoke test (3D)
+# ---------------------------------------------------------------------------
+
+
+def run_panel_smoke(
+    store: ConfigStore,
+    display: DisplayAdapter,
+    *,
+    wall_clock: Callable[[], datetime] | None = None,
+    ntp_wait_seconds: float = DEFAULT_NTP_WAIT_SECONDS,
+    step_timeout_seconds: float = 60.0,
+    sleep: Callable[[float], None] = time.sleep,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> dict[str, Any]:
+    """Exercise boot full, minute partials, config full and shutdown on a panel.
+
+    Designed to run on the Pi with ``--hardware --panel-smoke``. It uses the real
+    renderer and coordinator (so panel timings and BUSY behaviour are measured
+    through the production path) but fakes the minute clock so the sequence
+    finishes in seconds without waiting for wall-clock boundaries.
+    """
+
+    clock = {"now": wall_clock() if wall_clock is not None else datetime.now(timezone.utc)}
+    app = SimulatorApp(
+        store,
+        display,
+        wall_clock=lambda: clock["now"],
+        ntp_wait_seconds=ntp_wait_seconds,
+    )
+    actions: list[str] = []
+
+    def wait_for(target: int) -> None:
+        deadline = monotonic() + step_timeout_seconds
+        while app.refresh_count < target:
+            if not app.coordinator.running:
+                status = app.status()
+                if status["panel_unhealthy"]:
+                    raise RuntimeError(
+                        f"panel reported unhealthy during smoke test: {status['last_error']}"
+                    )
+                raise RuntimeError("refresh coordinator stopped during panel smoke test")
+            if monotonic() >= deadline:
+                raise TimeoutError(f"panel smoke timed out waiting for refresh #{target}")
+            sleep(0.05)
+        record = app.status()["last_refresh_action"]
+        if record:
+            actions.append(record)
+
+    try:
+        app.start()
+        wait_for(1)  # boot full
+        for _ in range(2):
+            clock["now"] = clock["now"] + timedelta(minutes=1)
+            app.request_refresh(reason="minute")
+            wait_for(app.refresh_count + 1)  # minute partials
+        app.request_refresh(full=True, reason="config")
+        wait_for(app.refresh_count + 1)  # config full
+        app.shutdown(timeout=step_timeout_seconds)
+    finally:
+        app.stop()
+
+    status = app.status()
+    if status["panel_unhealthy"]:
+        raise RuntimeError(f"panel reported unhealthy during smoke test: {status['last_error']}")
+    if not status["shutdown_complete"]:
+        raise RuntimeError("panel smoke did not complete the shutdown frame")
+    timings = getattr(display, "timings", ())
+    summary = {
+        "actions": actions + ["full (shutdown)"],
+        "status": status,
+        "timings": [
+            {"mode": t.mode, "duration_ms": t.duration_ms, "at": t.at.isoformat()}
+            for t in timings
+        ],
+    }
+    logger.info(
+        "panel smoke complete: actions=%s timings_ms=%s",
+        ",".join(summary["actions"]),
+        [t["duration_ms"] for t in summary["timings"]],
+    )
+    return summary
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -256,12 +343,29 @@ class SimulatorApp:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="helperdisplay",
-        description="HelperDisplay kitchen dashboard (simulator mode with optional live data).",
+        description="HelperDisplay kitchen dashboard (simulator or Waveshare V2 hardware mode).",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
         "--simulator",
         action="store_true",
-        help="run with the simulator display adapter and dashboard renderer (required)",
+        help="run with the simulator display adapter and dashboard renderer",
+    )
+    mode.add_argument(
+        "--hardware",
+        action="store_true",
+        help="run with the Waveshare 5.83\" V2 panel (Raspberry Pi with SPI/GPIO)",
+    )
+    parser.add_argument(
+        "--busy-timeout",
+        type=float,
+        default=DEFAULT_BUSY_TIMEOUT_SECONDS,
+        help=f"panel BUSY wait timeout in seconds (hardware only; default: {DEFAULT_BUSY_TIMEOUT_SECONDS})",
+    )
+    parser.add_argument(
+        "--panel-smoke",
+        action="store_true",
+        help="run a bounded real-panel bring-up sequence (boot/full/partial/shutdown) and exit",
     )
     parser.add_argument(
         "--config",
@@ -323,16 +427,22 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if not args.simulator:
-        parser.error("Only simulator mode is available; pass --simulator")
     if args.watch_interval <= 0:
         parser.error("--watch-interval must be positive")
     if args.ntp_wait < 0:
         parser.error("--ntp-wait must be non-negative")
+    if args.busy_timeout <= 0:
+        parser.error("--busy-timeout must be positive")
     if args.max_frames is not None and args.max_frames < 1:
         parser.error("--max-frames must be at least 1")
     if not args.live_data and (args.state is not None or args.status is not None):
         parser.error("--state and --status are only used with --live-data")
+    if args.panel_smoke and not args.hardware:
+        parser.error("--panel-smoke requires --hardware")
+    if args.panel_smoke and args.live_data:
+        parser.error("--live-data is not used with --panel-smoke")
+    if args.busy_timeout != DEFAULT_BUSY_TIMEOUT_SECONDS and not args.hardware:
+        parser.error("--busy-timeout requires --hardware")
 
     logging.basicConfig(
         level=getattr(logging, args.log_level),
@@ -352,8 +462,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             "configured" if data_service.trains.configured else "not configured",
         )
 
-    store = ConfigStore(args.config, watch_interval=args.watch_interval)
-    display = SimulatorDisplay(args.output)
+    config_path = (
+        PRODUCTION_CONFIG_PATH
+        if args.hardware and args.config == DEFAULT_DEV_CONFIG_PATH
+        else args.config
+    )
+    store = ConfigStore(config_path, watch_interval=args.watch_interval)
+    if args.hardware:
+        display: DisplayAdapter = Waveshare5in83V2Display(busy_timeout_seconds=args.busy_timeout)
+        if args.panel_smoke:
+            run_panel_smoke(store, display, ntp_wait_seconds=args.ntp_wait)
+            return 0
+        logger.info("Waveshare V2 hardware panel (config=%s)", config_path)
+    else:
+        display = SimulatorDisplay(args.output)
+        logger.info("simulator output: %s", args.output)
     app = SimulatorApp(
         store,
         display,
@@ -361,7 +484,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         data_service=data_service,
         ntp_wait_seconds=args.ntp_wait,
     )
-    logger.info("simulator output: %s", args.output)
 
     # SIGTERM is what systemd sends on clean shutdown; only set the shutdown
     # event here so the coordinator paints the safe-to-power-off frame.

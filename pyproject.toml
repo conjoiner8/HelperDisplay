@@ -19,6 +19,10 @@ dependencies = [
 dev = [
     "pytest>=8.0",
 ]
+hardware = [
+    "spidev>=3.5; platform_system == 'Linux'",
+    "gpiozero>=2.0; platform_system == 'Linux'",
+]
 
 [project.scripts]
 helperdisplay = "helperdisplay.app:main"
@@ -27,7 +31,7 @@ helperdisplay = "helperdisplay.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-helperdisplay = ["defaults/*.json", "render/fonts/*"]
+helperdisplay = ["defaults/*.json", "render/fonts/*", "display/waveshare_epd/LICENSE.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

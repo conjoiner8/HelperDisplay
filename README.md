@@ -6,7 +6,7 @@ It will show the time and date, weather for home (postcode SM6 0BB) and central 
 
 ## Status
 
-**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phases 3A (renderer foundation), 3B (edge cases and fit/legibility rules) and 3C (refresh policy and coordinator)** are implemented; Phases 3D and 4–6 have not started.
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phases 3A (renderer foundation), 3B (edge cases and fit/legibility rules), 3C (refresh policy and coordinator) and 3D (Waveshare V2 hardware adapter and bring-up smoke sequence)** are implemented; hardware verification on the Pi is pending, and Phases 4–6 have not started.
 
 Phase 1 delivered:
 
@@ -29,7 +29,9 @@ Phase 2 delivered:
 
 **Phase 3A + 3B delivered:** a pure 648 × 480 1-bit dashboard renderer with fixed 8 px-aligned zones, bundled DejaVu open-licence fonts, vector weather icons and deterministic golden PNGs for normal, stale/offline, unresolved-location/unsynced-clock, empty-section and shutdown states. Finalised character limits plus shared pixel-measured fit checks in `render/fit.py` ensure any config accepted by the schema renders without truncation or overlap. Simulator mode paints the dashboard (including live weather and trains when `--live-data` is used); the Phase 1 placeholder remains only as a test/diagnostic helper.
 
-**Phase 3C delivered:** `scheduler.py` owns the minute clock and every panel operation, with exact zone-level pixel diffing, full/partial/no-op decisions, refresh coalescing, NTP waiting state, bounded panel-error recovery and the clean-shutdown frame. Simulator mode now exercises the full refresh policy; the real-panel adapter (3D), web UI and deployment units are still to come.
+**Phase 3C delivered:** `scheduler.py` owns the minute clock and every panel operation, with exact zone-level pixel diffing, full/partial/no-op decisions, refresh coalescing, NTP waiting state, bounded panel-error recovery and the clean-shutdown frame. Simulator mode now exercises the full refresh policy.
+
+**Phase 3D delivered:** `display/waveshare_5in83_v2.py` implements the `DisplayAdapter` contract for the confirmed 5.83" V2 panel (648 × 480), with the upstream Waveshare driver vendored at a pinned commit and its MIT notice. Hardware imports are deferred to `initialize()`, the vendor's unbounded BUSY loop is replaced with a monotonic bounded wait (`--busy-timeout`, default 15 s), and full/full-frame partial paths switch driver modes as needed. `--hardware --panel-smoke` runs a bounded real-panel bring-up sequence through the production renderer and coordinator; on-device timing/readability/ghosting verification on the Pi remains an owner action. The web UI and deployment units are still to come.
 
 ## Quick start (development)
 
@@ -85,7 +87,25 @@ Zone-level pixel diffing uses `Frame.zones` (`header`, `weather`, `trains`, `kid
 
 With `--live-data`, train polls are scheduled to finish just before the minute boundary (3 s lead) under the existing 8 s hard poll deadline, and new weather/train/postcode data triggers a repaint without holding up the minute tick.
 
-`python scripts/dev_simulator.py --once` is an equivalent wrapper that works from a source checkout even before installing the package.
+## Phase 3D: Waveshare V2 hardware adapter and panel smoke test
+
+`src/helperdisplay/display/waveshare_5in83_v2.py` is the only module that touches SPI/GPIO. It uses the upstream Waveshare `epd5in83_V2` driver vendored verbatim at commit `6781b6af588ba5c8b82e3861220b699b6f1dafcf` (with its MIT notice in `display/waveshare_epd/LICENSE.txt`), but imports it lazily on `initialize()` so dev/test machines never load `spidev` or `gpiozero`.
+
+- **Full refresh:** `init()` + `display()` (0x10/0x13 + full waveform). **Partial refresh:** `init_Part()` + `display_Partial()` (full-frame partial window; zone boundaries are 8 px-aligned for a later narrow-window optimisation). Driver mode switches only when full ↔ partial changes.
+- **BUSY safety:** the vendor's unbounded `ReadBusy()` loop is replaced on the adapter's EPD instance with a monotonic bounded wait; a timeout raises `PanelBusyTimeout` and releases SPI/GPIO so the 3C coordinator can perform bounded reinitialisation instead of hanging.
+- **Measurements:** every refresh's mode and duration is recorded (`display.timings`, `display.last_duration_ms`) for bring-up timing comparison.
+
+On the Raspberry Pi (SPI enabled, HAT on the 40-pin header), install the hardware extras and run the smoke sequence:
+
+```bash
+pip install -e ".[hardware]"
+# Optional: override config path (default /var/lib/helperdisplay/config.json)
+python -m helperdisplay --hardware --panel-smoke --log-level INFO
+```
+
+`--panel-smoke` drives the real coordinator through boot full → two minute-aligned partials → config full → `render_shutdown_frame()` full → panel deep sleep, logging each measured refresh duration and exiting non-zero if the panel becomes unhealthy or the shutdown frame fails. Normal continuous hardware mode is `python -m helperdisplay --hardware --live-data` (with `HELPERDISPLAY_RDM_CONSUMER_KEY` in the environment for live trains). Verify panel label/resolution, full vs partial timings, readability at kitchen distance, ghosting over multiple cadences, BUSY timeout behaviour, cold-plug boot and the safe-to-power-off frame before signing off hardware.
+
+`python scripts/dev_simulator.py --once` is an equivalent simulator wrapper that works from a source checkout even before installing the package.
 
 While the simulator runs, editing `.helperdisplay-dev/config.json` directly has the same effect as a web save:
 
@@ -93,7 +113,7 @@ While the simulator runs, editing `.helperdisplay-dev/config.json` directly has 
 - an **invalid** edit is left untouched on disk, reported in the log and in the store's status, and does **not** replace the working config or repaint the last good frame;
 - a later valid edit recovers automatically.
 
-Useful simulator options: `--config PATH`, `--output DIR`, `--watch-interval SECONDS`, `--ntp-wait SECONDS`, `--once`, `--max-frames N`, `--log-level DEBUG`, plus the Phase 2 live-data options below.
+Useful simulator options: `--config PATH`, `--output DIR`, `--watch-interval SECONDS`, `--ntp-wait SECONDS`, `--once`, `--max-frames N`, `--log-level DEBUG`, plus the Phase 2 live-data options below. Hardware mode (`--hardware`) adds `--busy-timeout SECONDS` and `--panel-smoke`, and defaults `--config` to `/var/lib/helperdisplay/config.json`.
 
 ## Phase 2: live data, state and status
 
@@ -138,6 +158,7 @@ The suite covers:
 - **Simulator:** 1-bit frame contract, fixed 8 px-aligned zones, locale-aware weekday selection, simulator artifacts, minute-tick and config-change repaint behaviour, one-shot CLI, optional live-data one-shot/background wiring with injected fake providers.
 - **Dashboard renderer (3A/3B):** golden 648 × 480 1-bit PNGs (normal, stale/offline, unresolved location + unsynced clock, empty sections, shutdown), zone bounds, zero-warning fit validation across all weekdays and WMO codes, finalised schema limits and defensive ellipsis warnings.
 - **Refresh policy and coordinator (3C):** UTC/DST-safe minute alignment, exact zone pixel diffing, full/partial/no-op policy matrix, periodic cleanup by time or partial count, midnight rota rollover, NTP wait/timeout/sync repaint, request coalescing and non-overlap, bounded panel reinitialise on persistent failure, data-change repaint, boundary-aligned train polls and clean shutdown frame.
+- **Waveshare V2 adapter and smoke sequence (3D):** real vendored upstream EPD driven against an in-memory `epdconfig` fake (exact getbuffer bit-layout equivalence, full/partial command flows, BUSY timeout, SPI failure recovery, deep sleep/close idempotence), plus the hardware CLI flags and smoke sequence.
 - **Provider transport:** timeouts, bounded retry/backoff and deadline enforcement, retryable vs permanent status codes, invalid JSON, sanitised errors without secret headers or upstream bodies.
 - **Postcodes:** normalisation/validation, response parsing, cache reuse and persistence, forced refresh, failure retention, not-found/transient/malformed/timeout handling, single-flight.
 - **Weather:** WMO code mapping (including unknown codes), response validation, coordinate-only requests, per-location caching, freshness at 3 hours, refresh interval boundaries, backoff/cap and recovery, unresolved locations, manual coordinates, single-flight, persistence.
@@ -157,7 +178,7 @@ Production path on the Pi (Phase 5): `/var/lib/helperdisplay/config.json`. In de
 - Direct edits are polled every 2 seconds by default using mtime, size and SHA-256 of the file. Self-writes are ignored.
 - No secrets belong in `config.json` or `state.json`; the Rail Data Marketplace key is read only from `HELPERDISPLAY_RDM_CONSUMER_KEY` and remains an owner action for live train verification.
 
-## Repository layout (through Phase 3C)
+## Repository layout (through Phase 3D)
 
 ```text
 pyproject.toml
@@ -166,7 +187,7 @@ docs/                         approved plan, architecture, decisions
 scripts/dev_simulator.py      run simulator mode from a source checkout
 src/helperdisplay/
   __main__.py                 python -m helperdisplay
-  app.py                      simulator runner, optional live data, CLI
+  app.py                      simulator/hardware runner, live data, CLI, panel smoke
   config.py                   schema, validation, atomic file-watching store
   scheduler.py                minute clock, refresh policy and display coordinator
   state.py                    snapshots, geocode cache, freshness, atomic StateStore
@@ -175,6 +196,8 @@ src/helperdisplay/
   display/
     base.py                   adapter interface, Frame, Zone (648 x 480, 1-bit)
     simulator.py              writes PNG/zone/manifest artifacts
+    waveshare_5in83_v2.py     Waveshare V2 SPI adapter (lazy hardware imports)
+    waveshare_epd/            pinned upstream driver, MIT notice
   render/
     canvas.py                 1-bit canvas with warning collection
     fit.py                    shared font/wrapping/pixel-measured fit rules
@@ -195,11 +218,11 @@ tests/
   conftest.py
   fixtures/                   sanitised postcode/weather/train JSON fixtures
   golden/                     deterministic 648 x 480 dashboard PNG and layout tests
-  unit/                       schema, store, state, providers, service, placeholder/simulator
+  unit/                       schema, store, state, providers, service, scheduler, Waveshare adapter
   integration/                simulator app loop/CLI and optional live-data wiring
 ```
 
-`display/waveshare_5in83_v2.py`, the web UI and deployment units are intentionally absent until their phases. `state.py` and `providers/service.py` provide the data/status layer; `scheduler.py` owns the refresh policy and panel lifecycle, and the web API is added in Phase 4.
+The web UI and deployment units are intentionally absent until their phases. `state.py` and `providers/service.py` provide the data/status layer; `scheduler.py` owns the refresh policy and panel lifecycle, and the web API is added in Phase 4.
 
 ## Planning documents
 
@@ -211,4 +234,4 @@ tests/
 
 ## Next step
 
-Review Phase 2 and Phase 3A/3B/3C, then instruct Phase 3D (Waveshare V2 adapter and real-panel smoke test) and Phase 4 (web UI). Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.
+Review Phase 2 and Phase 3A/3B/3C/3D, then instruct Phase 4 (web UI). Hardware bring-up verification on the Pi (`--hardware --panel-smoke`) and the live WLT/CSH board check remain owner actions. Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.

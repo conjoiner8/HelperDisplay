@@ -6,7 +6,7 @@ Version 1.0 is the approved technical design. It incorporates the feedback and c
 
 This document explains how the system will be built. Product behaviour and scope are in [PLAN.md](PLAN.md); the decision log is in [DECISIONS.md](DECISIONS.md). Where this document names a specific pin, path, service or station code, it is the approved design to be verified during Phase 1/2/3 and at hardware bring-up.
 
-**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 2 live train-board verification is pending the Rail Data Marketplace Consumer key; postcode and weather providers were smoke-tested live. **Phase 3A (renderer foundation), 3B (edge cases/fit rules) and 3C (refresh policy and coordinator) are implemented;** Phase 3D (Waveshare V2 adapter and real-panel smoke test) and Phases 4–6 have not started and begin only when explicitly instructed. Implementation choices are recorded in [DECISIONS.md](DECISIONS.md#6-phase-3a3b-implementation-notes-for-review).
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 2 live train-board verification is pending the Rail Data Marketplace Consumer key; postcode and weather providers were smoke-tested live. **Phase 3A (renderer foundation), 3B (edge cases/fit rules), 3C (refresh policy and coordinator) and 3D (Waveshare V2 adapter and bring-up smoke sequence) are implemented;** on-device hardware verification is pending, and Phases 4–6 have not started and begin only when explicitly instructed. Implementation choices are recorded in [DECISIONS.md](DECISIONS.md#6-phase-3a3b3c3d-implementation-notes-for-review).
 
 ## 1. Target platform and constraints
 
@@ -170,7 +170,7 @@ Manual-coordinate mode bypasses postcodes.io entirely. A postcode is never sent 
 
 ## 4. Refresh engine
 
-**Phase 3C implementation:** `scheduler.py` (`RefreshCoordinator`) implements this refresh engine ahead of the 3D hardware adapter. It is the sole owner of display-adapter calls on one worker thread, evaluates `Frame.zones` pixel diffs to choose full/partial/no-op, coalesces queued requests, waits for NTP at boot, performs bounded panel reinitialisation on errors and paints `render_shutdown_frame()` full on clean shutdown. `app.py` wires it to the config store, optional `DataService` and simulator display adapter; the 3D Waveshare adapter will implement the same `DisplayAdapter` interface without changing the policy.
+**Phase 3C/3D implementation:** `scheduler.py` (`RefreshCoordinator`) implements this refresh engine. It is the sole owner of display-adapter calls on one worker thread, evaluates `Frame.zones` pixel diffs to choose full/partial/no-op, coalesces queued requests, waits for NTP at boot, performs bounded panel reinitialisation on errors and paints `render_shutdown_frame()` full on clean shutdown. `app.py` wires it to the config store, optional `DataService` and either the simulator or the `Waveshare5in83V2Display` adapter (`--hardware`), with `--panel-smoke` for on-device bring-up; the policy is unchanged between adapters.
 
 ### 4.1 Triggers and cadence
 
@@ -445,7 +445,7 @@ scripts/
 | Golden images | 648 × 480 1-bit PNGs for normal days, uniform/pack column in use, empty uniform/activity slots, multiple activities, through-train labels (`via St Pancras`), two stations × two departures, no enabled stations or children, stale/offline states, unresolved location, unsynced clock and shutdown frame; no overflow |
 | Integration | Web API (preview, postcode lookup, save, reject, backup/restore) against fake providers; direct config edits while running; end-to-end app in simulator mode; failure/timeout paths with recorded fixtures |
 | API and geocoder spike (Phase 2) | Real `WLT` and `CSH` boards: calling points present, filter yields expected Southern and Thameslink services, `via` hub derivation works, platform/status fields usable, request volume and terms confirmed; postcodes `SM6 0BB`, `SE1 9SP` and `W8 5SE` resolve and cache; lookup-failure and manual-coordinate paths tested |
-| Hardware bring-up (Phase 3/5) | Panel label/resolution; full and partial refresh timings; readability at kitchen distance; ghosting over multiple cadences; BUSY timeout; boot/cold-plug; NTP sync state; button short/long press; safe-to-power-off frame; URL from phone and computer |
+| Hardware bring-up (Phase 3D/5) | `python -m helperdisplay --hardware --panel-smoke` logs boot/full and minute/partial durations and paints the shutdown frame; also check panel label/resolution; full and partial refresh timings; readability at kitchen distance; ghosting over multiple cadences; BUSY timeout; boot/cold-plug; NTP sync state; button short/long press; URL from phone and computer |
 | Power and network | Wall supply stability through 72 h soak; Wi-Fi RSSI at mounting position; power-bank run is optional/deferred until a suitable bank is available |
 | Soak | 72 h continuous run at real cadence on wall power: no manual restart, stable memory, no unhandled errors, acceptable ghosting and no missed minute updates |
 
@@ -453,6 +453,6 @@ Acceptance criteria are listed in [PLAN.md](PLAN.md#9-acceptance-criteria-for-v1
 
 ## 11. Approval and next step
 
-All decisions and confirmations are recorded in [DECISIONS.md](DECISIONS.md); the plan and this architecture were approved as v1.0 on 25 December 2026. Phase 1 (foundation), Phase 2 (data adapters) and Phase 3A/3B/3C (renderer, edge cases/fit rules, refresh policy and coordinator) have been implemented and await owner review; Phase 2 live train-board sign-off is pending the Rail Data Marketplace Consumer key. Phase 3D and Phases 4–6 begin only on the owner's instruction.
+All decisions and confirmations are recorded in [DECISIONS.md](DECISIONS.md); the plan and this architecture were approved as v1.0 on 25 December 2026. Phase 1 (foundation), Phase 2 (data adapters) and Phase 3A/3B/3C/3D (renderer, edge cases/fit rules, refresh policy/coordinator, Waveshare V2 adapter and smoke sequence) have been implemented and await owner review; Phase 2 live train-board sign-off is pending the Rail Data Marketplace Consumer key and Phase 3D on-device hardware verification is pending the Pi bring-up. Phases 4–6 begin only on the owner's instruction.
 
 The remaining external action is the owner's registration for Rail Data Marketplace so the Consumer key can be installed on the Pi during setup; it must not be committed to the repository or sent in chat.

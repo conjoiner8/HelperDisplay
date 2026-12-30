@@ -4,7 +4,7 @@ This phase wires the config store, optional live ``DataService``, pure dashboard
 renderer, refresh coordinator (3C), simulator display adapter and Waveshare V2
 hardware adapter (3D) together. The coordinator owns the minute clock,
 full/partial/no-op policy, NTP waiting state and the clean-shutdown frame. The
-LAN web UI arrives in Phase 4.
+LAN web UI (Phase 4A skeleton) is served when ``--web`` is passed.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import time
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .config import ConfigEvent, ConfigStore, DEFAULT_WATCH_INTERVAL_SECONDS
 from .display.base import DisplayAdapter, Frame
@@ -27,6 +27,9 @@ from .providers.service import DataService, build_data_service
 from .render.dashboard import render_dashboard_frame, render_shutdown_frame
 from .scheduler import DEFAULT_NTP_WAIT_SECONDS, RefreshCoordinator
 from .state import StateStore
+
+if TYPE_CHECKING:
+    from .web.server import WebServer
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +98,9 @@ class SimulatorApp:
         ntp_wait_seconds: float = DEFAULT_NTP_WAIT_SECONDS,
         ntp_poll_seconds: float | None = None,
         coordinator: RefreshCoordinator | None = None,
+        web: bool = False,
+        web_host: str = "0.0.0.0",
+        web_port: int | None = None,
     ) -> None:
         self.store = store
         self.display = display
@@ -102,6 +108,10 @@ class SimulatorApp:
         self._wall_clock = wall_clock or (lambda: datetime.now(timezone.utc))
         self._started = False
         self._listener_added = False
+        self._web_enabled = web
+        self._web_host = web_host
+        self._web_port = web_port
+        self.web_server: WebServer | None = None
 
         if coordinator is not None:
             self.coordinator = coordinator
@@ -132,6 +142,15 @@ class SimulatorApp:
     def running(self) -> bool:
         return self._started and self.coordinator.running
 
+    @property
+    def web_url(self) -> str | None:
+        """Bound web URL, or None when the web server is disabled/stopped."""
+
+        server = self.web_server
+        if server is None or not server.running:
+            return None
+        return f"http://{self._web_host}:{server.port}"
+
     def status(self) -> dict[str, Any]:
         """JSON-safe refresh/status metrics for diagnostics and Phase 4."""
 
@@ -142,6 +161,14 @@ class SimulatorApp:
     def _full_refresh_minutes(self) -> int:
         return self.store.config.display.full_refresh_minutes
 
+    def _footer_port(self, config: Any | None = None) -> int:
+        """Port shown in the footer/status: the bound port when serving, else config."""
+
+        server = self.web_server
+        if server is not None and server.running:
+            return server.port
+        return (config or self.store.config).web.port
+
     def _render(self, now: datetime, clock_synced: bool) -> Frame:
         config = self.store.config
         state = self.data_service.state_store.state if self.data_service is not None else None
@@ -151,7 +178,7 @@ class SimulatorApp:
             now=now,
             state=state,
             status=status,
-            web_address=detect_lan_url(config.web.port),
+            web_address=detect_lan_url(self._footer_port(config)),
             clock_synced=clock_synced,
             trains_configured=self.data_service.trains.configured
             if self.data_service is not None
@@ -161,7 +188,31 @@ class SimulatorApp:
     def _render_shutdown_frame(self, now: datetime) -> Frame:
         return render_shutdown_frame(
             now=now,
-            web_address=detect_lan_url(self.store.config.web.port),
+            web_address=detect_lan_url(self._footer_port()),
+        )
+
+    def render_draft(self, config: Any) -> Frame:
+        """Render a validated draft config with the live data snapshot.
+
+        Used by the web preview so it matches the e-ink frame pixel-for-pixel
+        (same renderer, current snapshot, current clock) without changing the
+        active config or requesting a panel refresh.
+        """
+
+        now = self._wall_clock()
+        synced = bool(self.coordinator.status().get("clock_synced", True))
+        state = self.data_service.state_store.state if self.data_service is not None else None
+        status = self.data_service.status(config) if self.data_service is not None else None
+        return render_dashboard_frame(
+            config,
+            now=now,
+            state=state,
+            status=status,
+            web_address=detect_lan_url(self._footer_port(config)),
+            clock_synced=synced,
+            trains_configured=self.data_service.trains.configured
+            if self.data_service is not None
+            else False,
         )
 
     def _on_config_event(self, event: ConfigEvent) -> None:
@@ -177,6 +228,17 @@ class SimulatorApp:
         self.coordinator.request_refresh(reason="data")
 
     # -- lifecycle ----------------------------------------------------------
+
+    def _start_web(self) -> None:
+        # Imported lazily so simulator/hardware runs without --web never load
+        # Flask or Waitress.
+        from .web.server import WebServer, create_app
+
+        port = self.store.config.web.port if self._web_port is None else self._web_port
+        wsgi = create_app(self.store, self, self.data_service)
+        self.web_server = WebServer(wsgi, host=self._web_host, port=port)
+        self.web_server.start()
+        logger.info("web UI listening on http://%s:%d", self._web_host, self.web_server.port)
 
     def start(self, *, once: bool = False) -> None:
         if self._started and self.coordinator.running:
@@ -197,6 +259,8 @@ class SimulatorApp:
                         self.data_service.refresh_all(config)
                 else:
                     self.data_service.start_runtime(self.store)
+            if self._web_enabled:
+                self._start_web()
         except BaseException:
             self._cleanup()
             raise
@@ -233,6 +297,13 @@ class SimulatorApp:
         self.coordinator.stop()
 
     def _cleanup(self) -> None:
+        server = self.web_server
+        self.web_server = None
+        if server is not None:
+            try:
+                server.stop()
+            except Exception:  # noqa: BLE001 - continue tearing down the app
+                logger.exception("web server stop failed")
         self._started = False
         self.store.stop_watching()
         if self._listener_added:
@@ -416,6 +487,17 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"data status JSON path used with --live-data (default: {DEFAULT_DEV_STATUS_PATH})",
     )
     parser.add_argument(
+        "--web",
+        action="store_true",
+        help="serve the LAN web UI (Phase 4; off by default)",
+    )
+    parser.add_argument(
+        "--web-port",
+        type=int,
+        default=None,
+        help="override config web.port for the LAN web UI (1-65535; requires --web)",
+    )
+    parser.add_argument(
         "--log-level",
         default="INFO",
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
@@ -441,6 +523,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--panel-smoke requires --hardware")
     if args.panel_smoke and args.live_data:
         parser.error("--live-data is not used with --panel-smoke")
+    if args.web_port is not None and not args.web:
+        parser.error("--web-port requires --web")
+    if args.web_port is not None and not 1 <= args.web_port <= 65535:
+        parser.error("--web-port must be between 1 and 65535")
     if args.busy_timeout != DEFAULT_BUSY_TIMEOUT_SECONDS and not args.hardware:
         parser.error("--busy-timeout requires --hardware")
 
@@ -483,6 +569,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_frames=args.max_frames,
         data_service=data_service,
         ntp_wait_seconds=args.ntp_wait,
+        web=args.web,
+        web_port=args.web_port,
     )
 
     # SIGTERM is what systemd sends on clean shutdown; only set the shutdown

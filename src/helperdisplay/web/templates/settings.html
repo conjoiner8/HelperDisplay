@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Display settings &middot; HelperDisplay{% endblock %}
+{% block page_id %}settings{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Display settings</h2>
+  <label class="field">Full e-ink refresh interval (minutes)
+    <input type="number" id="full-refresh-minutes" min="{{ limits.MIN_FULL_REFRESH_MINUTES }}" max="{{ limits.MAX_FULL_REFRESH_MINUTES }}" step="1" value="{{ config.display.full_refresh_minutes }}">
+  </label>
+  <p class="hint">Allowed range {{ limits.MIN_FULL_REFRESH_MINUTES }}&ndash;{{ limits.MAX_FULL_REFRESH_MINUTES }} minutes. A full refresh clears e-ink ghosting after this many minutes or partial updates.</p>
+
+  <label class="field">Weather refresh interval (minutes)
+    <input type="number" id="weather-refresh-minutes" min="{{ limits.MIN_WEATHER_REFRESH_MINUTES }}" max="{{ limits.MAX_WEATHER_REFRESH_MINUTES }}" step="1" value="{{ config.weather.refresh_minutes }}">
+  </label>
+  <p class="hint">Allowed range {{ limits.MIN_WEATHER_REFRESH_MINUTES }}&ndash;{{ limits.MAX_WEATHER_REFRESH_MINUTES }} minutes. Last-good weather remains visible for up to 3 hours with an update time.</p>
+
+  <dl class="facts">
+    <dt>Web port</dt><dd>{{ config.web.port }} <span class="hint">(edit config.json or restart with <code>--web-port</code>; not editable here so a change cannot lock you out mid-session)</span></dd>
+    <dt>Config schema</dt><dd>version {{ config.schema_version }}</dd>
+    <dt>Fixed defaults</dt><dd>English, &deg;C, mph, Europe/London</dd>
+  </dl>
+</section>
+
+{% include "_actions.html" %}
+{% endblock %}

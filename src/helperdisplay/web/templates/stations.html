@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Stations &amp; hubs &middot; HelperDisplay{% endblock %}
+{% block page_id %}stations{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Train stations</h2>
+  <p class="hint">Up to {{ limits.MAX_STATIONS }} stations, each with 1&ndash;{{ limits.MAX_DEPARTURES_PER_STATION }} departures. Defaults are Wallington (WLT) and Carshalton (CSH), not Carshalton Beeches.</p>
+  <div id="stations-list">
+    {% for station in config.trains.stations %}
+    <div class="station-row" data-station-index="{{ loop.index0 }}">
+      <label class="field narrow">CRS
+        <input type="text" class="station-crs" value="{{ station.crs }}" maxlength="3" size="4" pattern="[A-Za-z]{3}" autocomplete="off">
+      </label>
+      <label class="field">Label
+        <input type="text" class="station-label" value="{{ station.label }}" maxlength="{{ limits.MAX_STATION_LABEL_CHARS }}" autocomplete="off">
+      </label>
+      <label class="field narrow">Departures
+        <select class="station-max">
+          {% for n in range(limits.MIN_DEPARTURES_PER_STATION, limits.MAX_DEPARTURES_PER_STATION + 1) %}
+            <option value="{{ n }}" {% if station.max_departures == n %}selected{% endif %}>{{ n }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="inline-check">
+        <input type="checkbox" class="station-enabled" {% if station.enabled %}checked{% endif %}> Enabled
+      </label>
+      <div class="row-buttons">
+        <button type="button" class="btn small js-move-up">Move up</button>
+        <button type="button" class="btn small js-move-down">Move down</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if not config.trains.stations %}
+    <p class="notice">No stations configured. Zero enabled stations is allowed and shows "Not configured" on the display.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Central London hub filter</h2>
+  <p class="hint">A departure is included when the service calls at any checked hub or is bound for one. Entries are three-letter CRS codes (1&ndash;{{ limits.MAX_CENTRAL_HUBS }}).</p>
+  <div id="hub-list" class="hub-list">
+    {% for hub in hub_options %}
+    <label class="hub-check">
+      <input type="checkbox" class="hub-checkbox" value="{{ hub.code }}" {% if hub.checked %}checked{% endif %}>
+      <strong>{{ hub.code }}</strong> &ndash; {{ hub.name }}
+    </label>
+    {% endfor %}
+  </div>
+  <div class="inline-form">
+    <label class="field">Add another CRS hub
+      <input type="text" id="new-hub-crs" maxlength="3" size="5" placeholder="e.g. EUS" autocomplete="off">
+    </label>
+    <button type="button" class="btn small" id="add-hub">Add hub</button>
+  </div>
+  <p class="hint">The CRS filter is the single source of truth for which trains appear.</p>
+</section>
+
+{% include "_actions.html" %}
+{% endblock %}

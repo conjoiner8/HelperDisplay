@@ -6,7 +6,7 @@ It will show the time and date, weather for home (postcode SM6 0BB) and central 
 
 ## Status
 
-**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phases 3A (renderer foundation), 3B (edge cases and fit/legibility rules), 3C (refresh policy and coordinator) and 3D (Waveshare V2 hardware adapter and bring-up smoke sequence)** are implemented; hardware verification on the Pi is pending, and Phases 4–6 have not started.
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phases 3A (renderer foundation), 3B (edge cases and fit/legibility rules), 3C (refresh policy and coordinator) and 3D (Waveshare V2 hardware adapter and bring-up smoke sequence)** are implemented; hardware verification on the Pi is pending. **Phase 4 (web UI: status/preview, rota/uniform editor, stations/hubs, weather locations and postcode lookup, settings, backup/restore and JSON API)** is implemented and awaiting owner review. Phases 5–6 have not started.
 
 Phase 1 delivered:
 
@@ -107,6 +107,25 @@ python -m helperdisplay --hardware --panel-smoke --log-level INFO
 
 `python scripts/dev_simulator.py --once` is an equivalent simulator wrapper that works from a source checkout even before installing the package.
 
+## Phase 4: LAN web UI and JSON API
+
+`src/helperdisplay/web/server.py` and `web/api.py` add the LAN-only Flask/Waitress server on a daemon thread, sharing the config store, refresh coordinator and optional `DataService` with the display. Enable it with `--web` (off by default); `--web-port` overrides `config.web.port` (default 8080) without editing the config file. Add `--live-data` for weather, trains and live postcode lookups; the preview, status and config editors still work offline:
+
+```powershell
+.\.venv\Scripts\python.exe -m helperdisplay --simulator --live-data --web --web-port 8080
+```
+
+Open `http://<LAN-IP>:8080/` from a phone or computer on the same network. Pages:
+
+- **Status & preview:** scaled live preview generated from the exact e-ink renderer and current data snapshot, last/next refresh and panel counts, web URL, train-key-configured flag, weather/train health, postcode-resolution status and recent error summaries, plus **Refresh now**.
+- **Children & rota:** two-child weekly grid with per-day **Uniform / what to pack**, **Before school** and **After school** fields; add/remove activities (up to the layout limits), add/remove children (maximum two), unsaved-change indicator, draft preview, save and apply.
+- **Stations & hubs:** edit station labels/CRS, departure counts (1–2), enabled state and order; checklist for the six default central London hubs plus adding other three-letter CRS hubs.
+- **Weather:** label and postcode/manual-coordinate mode per location, **Look up** via postcodes.io, resolved-coordinate display, and one-click switches to Kensington High Street (`W8 5SE`) or London Bridge (`SE1 9SP`). Lookup failures are shown without changing the saved config.
+- **Display settings:** full e-ink refresh interval (5–60 min) and weather refresh interval (5–180 min); `web.port` remains a config/CLI setting.
+- **Backup:** download the active config as JSON (never secrets) and restore a validated backup with confirmation; a restore triggers an immediate full refresh.
+
+JSON API (all writes are same-origin JSON only; no CORS): `GET /api/status`, `GET /api/config`, `PUT /api/config`, `GET|POST /api/preview`, `POST /api/postcode/lookup`, `POST /api/refresh`, `GET /api/config/backup`, `POST /api/config/restore`. Invalid writes return `400` with field-level `issues` (`error.code = validation_error`) and leave the last good config untouched; previews and lookups never modify the config. A web save or valid direct config edit triggers an immediate full display refresh through the existing config-store listener. All CSS/JS assets are local, responses set hardening headers (CSP, no-store, nosniff, DENY framing), and the server stops before the coordinator on shutdown. Bind failures clean up the rest of the app.
+
 While the simulator runs, editing `.helperdisplay-dev/config.json` directly has the same effect as a web save:
 
 - a **valid** edit is applied and triggers a full refresh;
@@ -164,6 +183,7 @@ The suite covers:
 - **Weather:** WMO code mapping (including unknown codes), response validation, coordinate-only requests, per-location caching, freshness at 3 hours, refresh interval boundaries, backoff/cap and recovery, unresolved locations, manual coordinates, single-flight, persistence.
 - **Trains:** WLT/CSH fixtures (delays, cancellations, missing/TBC platforms, through-train `via` labels, hub filtering and ordering, hidden platforms, truncation flags, malformed/SOAP/fault shapes), request shape/headers, env key handling and non-leakage, missing-key behaviour, disabled stations, per-station isolation, cache/freshness at 3 minutes, single-flight and the hard poll deadline.
 - **Data service and state:** resolution/cache/manual/unresolved paths, boot and config-save refresh triggers, status payload/file freshness gating, runtime scheduling, atomic corrupted-entry-tolerant state loading, and simulator integration with all upstreams faked.
+- **Web UI and API (Phase 4):** all pages render with local assets only; same-origin JSON write guards and security headers; status payload shape without secrets; config GET/PUT validation with last-good preservation; 648 × 480 preview PNG for valid drafts and field errors for invalid ones; manual coordinates and postcode lookup success/failure without config writes; refresh/backup/restore; running Waitress server with the coordinator painting; bind-failure cleanup.
 
 ## Configuration
 
@@ -213,7 +233,11 @@ src/helperdisplay/
     weather_openmeteo.py      Open-Meteo fetch/cache/backoff/single-flight
     trains_darwin.py          Darwin LDBWS board fetch/filter/cache/isolation
     service.py                DataService: resolution, refresh, runtime, status
-  web/                        placeholder package (Phase 4)
+  web/                        LAN Flask/Waitress UI (Phase 4 complete)
+    server.py                 Flask app factory, page routes, request guards, WebServer lifecycle
+    api.py                    JSON API endpoints, status payload, validation/error envelopes
+    templates/                base, status, rota, stations, weather, settings, backup, error, actions
+    static/                   local CSS/JS (preview, editors, lookup, backup/restore)
 tests/
   conftest.py
   fixtures/                   sanitised postcode/weather/train JSON fixtures
@@ -222,7 +246,7 @@ tests/
   integration/                simulator app loop/CLI and optional live-data wiring
 ```
 
-The web UI and deployment units are intentionally absent until their phases. `state.py` and `providers/service.py` provide the data/status layer; `scheduler.py` owns the refresh policy and panel lifecycle, and the web API is added in Phase 4.
+Deployment units are intentionally absent until Phase 5. `state.py` and `providers/service.py` provide the data/status layer; `scheduler.py` owns the refresh policy and panel lifecycle, and the Phase 4 web UI/API is complete in `web/`.
 
 ## Planning documents
 
@@ -234,4 +258,4 @@ The web UI and deployment units are intentionally absent until their phases. `st
 
 ## Next step
 
-Review Phase 2 and Phase 3A/3B/3C/3D, then instruct Phase 4 (web UI). Hardware bring-up verification on the Pi (`--hardware --panel-smoke`) and the live WLT/CSH board check remain owner actions. Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.
+Review Phase 2, Phase 3A/3B/3C/3D and the complete Phase 4 web UI/API, then instruct Phase 5 (appliance behaviour: systemd units, install script, boot start, shutdown button and footer URL). Hardware bring-up verification on the Pi (`--hardware --panel-smoke`) and the live WLT/CSH board check remain owner actions. Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.

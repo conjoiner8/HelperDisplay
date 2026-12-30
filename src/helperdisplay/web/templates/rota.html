@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Children &amp; rota &middot; HelperDisplay{% endblock %}
+{% block page_id %}rota{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h2>Children &amp; rota</h2>
+    <button type="button" class="btn" id="add-child" {% if config.children|length >= limits.MAX_CHILDREN %}disabled{% endif %}>Add child</button>
+  </div>
+  <p class="hint">
+    Today's row is shown on the display. Empty fields render as a dash. Limits:
+    name {{ limits.MAX_CHILD_NAME_CHARS }} characters, uniform note {{ limits.MAX_UNIFORM_CHARS }} characters,
+    up to {{ limits.MAX_ACTIVITIES_PER_SLOT }} activities per slot, {{ limits.MAX_ACTIVITY_CHARS }} characters each.
+  </p>
+</section>
+
+<div id="children-list">
+{% for child in config.children %}
+  <section class="card child-card" data-child-id="{{ child.id }}">
+    <div class="card-head">
+      <h2>Child {{ loop.index }}</h2>
+      <button type="button" class="btn small danger js-remove-child">Remove child</button>
+    </div>
+    <label class="field">Name
+      <input type="text" class="child-name" value="{{ child.name }}" maxlength="{{ limits.MAX_CHILD_NAME_CHARS }}" autocomplete="off">
+    </label>
+    <p class="hint">Stable id: <code class="child-id-label">{{ child.id }}</code></p>
+    <div class="table-wrap">
+      <table class="rota-table">
+        <thead>
+          <tr>
+            <th scope="col">Day</th>
+            <th scope="col">Uniform / what to pack</th>
+            <th scope="col">Before school</th>
+            <th scope="col">After school</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for day in weekdays %}
+          {% set entry = child.rota[day] %}
+          <tr data-day="{{ day }}">
+            <th scope="row">{{ day_labels[day] }}</th>
+            <td>
+              <input type="text" class="uniform-input" data-day="{{ day }}" value="{{ entry.uniform }}"
+                     maxlength="{{ limits.MAX_UNIFORM_CHARS }}" autocomplete="off"
+                     aria-label="{{ day_labels[day] }} uniform / what to pack">
+            </td>
+            <td>
+              <div class="activity-list" data-day="{{ day }}" data-slot="before">
+                {% for activity in entry.before %}
+                <div class="activity-row">
+                  <input type="text" class="activity-input" data-day="{{ day }}" data-slot="before" value="{{ activity }}"
+                         maxlength="{{ limits.MAX_ACTIVITY_CHARS }}" autocomplete="off"
+                         aria-label="{{ day_labels[day] }} before school activity">
+                  <button type="button" class="btn small js-remove-activity">Remove</button>
+                </div>
+                {% endfor %}
+              </div>
+              <button type="button" class="btn small js-add-activity" data-day="{{ day }}" data-slot="before">Add activity</button>
+            </td>
+            <td>
+              <div class="activity-list" data-day="{{ day }}" data-slot="after">
+                {% for activity in entry.after %}
+                <div class="activity-row">
+                  <input type="text" class="activity-input" data-day="{{ day }}" data-slot="after" value="{{ activity }}"
+                         maxlength="{{ limits.MAX_ACTIVITY_CHARS }}" autocomplete="off"
+                         aria-label="{{ day_labels[day] }} after school activity">
+                  <button type="button" class="btn small js-remove-activity">Remove</button>
+                </div>
+                {% endfor %}
+              </div>
+              <button type="button" class="btn small js-add-activity" data-day="{{ day }}" data-slot="after">Add activity</button>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endfor %}
+</div>
+
+<section class="card" id="no-children-card" {% if config.children %}hidden{% endif %}>
+  <p>No children configured. Add a child to show a rota row on the display.</p>
+</section>
+
+{% include "_actions.html" %}
+{% endblock %}

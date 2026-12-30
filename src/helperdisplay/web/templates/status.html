@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Status &amp; preview &middot; HelperDisplay{% endblock %}
+{% block page_id %}status{% endblock %}
+{% block content %}
+<!-- Web server skeleton (Phase 4A) extended with status, preview and editor pages (Phase 4B-4H). -->
+<section class="card">
+  <div class="card-head">
+    <h2>Status and live preview</h2>
+    <button type="button" class="btn primary" id="refresh-now">Refresh now</button>
+  </div>
+  <p id="refresh-message" class="status-message" role="status" aria-live="polite"></p>
+  <div class="preview-layout">
+    <figure class="preview-panel">
+      <img id="preview-image" class="preview-image" alt="Live dashboard preview (648 x 480)" width="648" height="480">
+      <figcaption>Live preview from the same renderer as the e-ink panel (648 &times; 480).</figcaption>
+    </figure>
+    <dl class="facts">
+      <dt>Web address</dt><dd><code id="web-url">{{ lan_url or "Wi-Fi not connected" }}</code></dd>
+      <dt>Display running</dt><dd id="display-running">{{ "yes" if status.running else "no" }}</dd>
+      <dt>Clock</dt><dd id="clock-state">{{ "synced" if status.clock_synced else "waiting for network time" }}</dd>
+      <dt>Panel refreshes</dt><dd id="refresh-count">{{ status.refresh_count }}</dd>
+      <dt>Last refresh</dt><dd id="last-refresh">{{ status.last_refresh_at or "never" }}{% if status.last_refresh_action %} &middot; {{ status.last_refresh_action }} ({{ status.last_refresh_reason }}){% endif %}</dd>
+      <dt>Next refresh</dt><dd id="next-refresh">{{ status.next_refresh_at or "&mdash;" }}</dd>
+      <dt>Last duration</dt><dd id="last-duration">{% if status.last_duration_ms is not none %}{{ "%.0f"|format(status.last_duration_ms) }} ms{% else %}&mdash;{% endif %}</dd>
+      <dt>Train API key</dt><dd id="train-key">{{ "configured" if status.trains_configured else "not configured" }}</dd>
+    </dl>
+  </div>
+  <p class="hint">
+    Data sources: Weather Open-Meteo &middot; Rail National Rail &middot; Postcode lookup postcodes.io.
+  </p>
+</section>
+
+<section class="card">
+  <h2>Data source health</h2>
+  {% if not status.data_enabled %}
+    <p class="notice">Live data is not enabled. Start with <code>--live-data</code> to fetch weather and train boards; the simulator stays offline and explicit about unavailable data.</p>
+  {% endif %}
+  <div class="health-grid">
+    {% for location_id, fallback_label in [("home", "Home"), ("central_london", "Central London")] %}
+      {% set section = status.weather.get(location_id, {}) %}
+      <div class="health-block" data-weather-health="{{ location_id }}">
+        <h3>{{ section.label or fallback_label }}</h3>
+        <dl class="facts compact">
+          <dt>Status</dt><dd id="weather-{{ location_id }}-status">{{ section.status or "pending" }}</dd>
+          <dt>Last success</dt><dd id="weather-{{ location_id }}-updated">{{ section.last_success_at or "never" }}</dd>
+          <dt>Mode</dt><dd id="weather-{{ location_id }}-mode">{{ section.mode or "postcode" }}</dd>
+          <dt>Resolution</dt><dd id="weather-{{ location_id }}-resolution">{% if section.resolution %}{{ section.resolution.status }}{% if section.resolution.coordinates %} ({{ "%.4f"|format(section.resolution.coordinates.latitude) }}, {{ "%.4f"|format(section.resolution.coordinates.longitude) }}){% endif %}{% else %}not resolved yet{% endif %}</dd>
+          <dt>Last error</dt><dd id="weather-{{ location_id }}-error">{{ section.last_error or "none" }}</dd>
+        </dl>
+      </div>
+    {% endfor %}
+  </div>
+  <h3>Train stations</h3>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Station</th><th>Status</th><th>Last success</th><th>Last error</th></tr>
+      </thead>
+      <tbody>
+        {% for station_crs, section in (status.trains.stations or {}).items() %}
+          <tr data-station-health="{{ station_crs }}">
+            <td>{{ section.label }} ({{ station_crs }})</td>
+            <td id="station-{{ station_crs }}-status">{{ section.status }}</td>
+            <td id="station-{{ station_crs }}-updated">{{ section.last_success_at or "never" }}</td>
+            <td id="station-{{ station_crs }}-error">{{ section.last_error or "none" }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4">No train stations configured.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if not status.trains_configured %}
+    <p class="notice">{{ status.trains.message or "Train API key is not configured." }}</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Config and recent errors</h2>
+  <dl class="facts">
+    <dt>Config revision</dt><dd id="config-revision">{{ status.config.revision }}</dd>
+    <dt>Last applied</dt><dd id="config-last-applied">{{ status.config.last_applied_at or "&mdash;" }}{% if status.config.last_applied_source %} ({{ status.config.last_applied_source }}){% endif %}</dd>
+    <dt>Boot fallback</dt><dd id="config-boot-backup">{{ "yes, used last-good backup" if status.config.boot_used_backup else "no" }}</dd>
+  </dl>
+  <h3>Recent errors</h3>
+  <ul id="error-list" class="issues">
+    {% for entry in status.errors %}
+      <li data-source="{{ entry.source }}"><strong>{{ entry.source }}</strong>: {{ entry.message }}</li>
+    {% else %}
+      <li class="muted">No current errors.</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

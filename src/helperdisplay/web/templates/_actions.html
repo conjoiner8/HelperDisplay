@@ -1,0 +1,15 @@
+<section class="card actions-card" aria-label="Draft and save controls">
+  <div class="actions">
+    <button type="button" class="btn" id="preview-draft">Preview draft</button>
+    <button type="button" class="btn primary" id="save-config">Save and apply</button>
+    <span id="unsaved-indicator" class="unsaved" role="status" hidden>Unsaved changes</span>
+  </div>
+  <p id="form-message" class="status-message" role="status" aria-live="polite"></p>
+  <ul id="validation-issues" class="issues" hidden></ul>
+  <p class="hint">Invalid changes are rejected with field details and never replace the last good config.</p>
+</section>
+<section class="card preview-card" id="draft-preview-card" hidden>
+  <h2>Draft preview</h2>
+  <img id="draft-preview-image" class="preview-image" alt="Draft dashboard preview" width="648" height="480">
+  <p id="draft-preview-note" class="hint"></p>
+</section>

@@ -1,1 +1,1 @@
-"""LAN-only web UI and JSON API. Added in Phase 4."""
+"""LAN-only web UI and JSON API (Phase 4)."""

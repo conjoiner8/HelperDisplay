@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Weather &amp; locations &middot; HelperDisplay{% endblock %}
+{% block page_id %}weather{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Weather locations</h2>
+  <p class="hint">Each location uses either a UK postcode (resolved via postcodes.io and cached) or manual latitude/longitude coordinates, never both. Changing the postcode or coordinates changes the weather without any code change.</p>
+</section>
+
+{% for location_id, title in [("home", "Home"), ("central_london", "Central London")] %}
+  {% set loc = config.weather.locations[location_id] %}
+  {% set section = status.weather.get(location_id, {}) %}
+  {% set resolution = section.resolution or {} %}
+  <section class="card weather-location" data-location-id="{{ location_id }}">
+    <h2>{{ title }}</h2>
+
+    <label class="field">Display label
+      <input type="text" class="location-label" value="{{ loc.label }}" maxlength="{{ limits.MAX_LOCATION_LABEL_CHARS }}" autocomplete="off">
+    </label>
+
+    <fieldset class="mode-fieldset">
+      <legend>Location mode</legend>
+      <label class="inline-check">
+        <input type="radio" name="mode-{{ location_id }}" class="location-mode" value="postcode" {% if loc.postcode is not none %}checked{% endif %}> UK postcode
+      </label>
+      <label class="inline-check">
+        <input type="radio" name="mode-{{ location_id }}" class="location-mode" value="coordinates" {% if loc.postcode is none %}checked{% endif %}> Manual coordinates
+      </label>
+    </fieldset>
+
+    <div class="postcode-fields" data-fields="postcode">
+      <label class="field">UK postcode
+        <input type="text" class="location-postcode" value="{{ loc.postcode or '' }}" maxlength="8" autocomplete="postal-code" placeholder="e.g. SM6 0BB">
+      </label>
+      <button type="button" class="btn small js-lookup-postcode">Look up</button>
+      {% if location_id == "central_london" %}
+        <button type="button" class="btn small js-kensington">Use Kensington High Street (W8 5SE)</button>
+        <button type="button" class="btn small js-london-bridge">Use London Bridge (SE1 9SP)</button>
+      {% endif %}
+    </div>
+
+    <div class="coordinate-fields" data-fields="coordinates">
+      <label class="field">Latitude
+        <input type="number" class="location-lat" step="any" min="-90" max="90" value="{{ loc.latitude if loc.latitude is not none else '' }}">
+      </label>
+      <label class="field">Longitude
+        <input type="number" class="location-lon" step="any" min="-180" max="180" value="{{ loc.longitude if loc.longitude is not none else '' }}">
+      </label>
+    </div>
+
+    <p class="resolved">
+      Resolved coordinates:
+      <span class="resolved-coords" data-location-id="{{ location_id }}">
+        {% if resolution.coordinates %}{{ "%.6f"|format(resolution.coordinates.latitude) }}, {{ "%.6f"|format(resolution.coordinates.longitude) }}{% else %}not resolved yet{% endif %}
+      </span>
+      <span class="resolution-status">
+        {% if resolution.status %}({{ resolution.status }}{% if resolution.error %}: {{ resolution.error }}{% endif %}){% else %}(pending){% endif %}
+      </span>
+    </p>
+    <p class="status-message lookup-message" role="status" aria-live="polite"></p>
+  </section>
+{% endfor %}
+
+{% include "_actions.html" %}
+{% endblock %}

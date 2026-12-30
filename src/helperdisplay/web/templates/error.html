@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Error {{ code }} · HelperDisplay{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Error {{ code }}</h2>
+  <p>{{ message }}</p>
+  <p><a href="{{ url_for('status_page') }}">Back to status</a></p>
+</section>
+{% endblock %}

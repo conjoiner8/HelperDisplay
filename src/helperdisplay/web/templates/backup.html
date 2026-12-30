@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Backup &amp; restore &middot; HelperDisplay{% endblock %}
+{% block page_id %}backup{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Download config backup</h2>
+  <p>Download the active configuration as JSON. The backup contains weather locations, stations/hubs, the children's rota/uniform notes and display settings. API keys are never included because they live only in the separate secrets file.</p>
+  <p><a class="btn primary" id="download-backup" href="{{ url_for('api.download_backup') }}" download="helperdisplay-config.json">Download config backup</a></p>
+</section>
+
+<section class="card">
+  <h2>Restore from backup</h2>
+  <p>Choose a previously downloaded JSON backup. The file is validated before anything is written; an invalid backup leaves the last good configuration active. Restoring triggers an immediate full display refresh.</p>
+  <label class="field">Backup file
+    <input type="file" id="backup-file" accept=".json,application/json">
+  </label>
+  <div class="actions">
+    <button type="button" class="btn danger" id="restore-backup">Restore backup</button>
+  </div>
+  <p id="restore-message" class="status-message" role="status" aria-live="polite"></p>
+  <ul id="restore-issues" class="issues" hidden></ul>
+</section>
+
+<section class="card">
+  <h2>Current configuration summary</h2>
+  <dl class="facts">
+    <dt>Config revision</dt><dd>{{ status.config.revision }}</dd>
+    <dt>Weather locations</dt><dd>{{ config.weather.locations.home.label }} and {{ config.weather.locations.central_london.label }}</dd>
+    <dt>Stations</dt><dd>{% for station in config.trains.stations %}{{ station.label }} ({{ station.crs }}){% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</dd>
+    <dt>Central hubs</dt><dd>{{ config.trains.central_london_crs|join(", ") }}</dd>
+    <dt>Children</dt><dd>{% for child in config.children %}{{ child.name }}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</dd>
+    <dt>Full refresh</dt><dd>every {{ config.display.full_refresh_minutes }} minutes</dd>
+    <dt>Weather refresh</dt><dd>every {{ config.weather.refresh_minutes }} minutes</dd>
+  </dl>
+</section>
+{% endblock %}

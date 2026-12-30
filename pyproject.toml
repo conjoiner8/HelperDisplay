@@ -24,10 +24,12 @@ dev = [
 hardware = [
     "spidev>=3.5; platform_system == 'Linux'",
     "gpiozero>=2.0; platform_system == 'Linux'",
+    "lgpio>=0.2; platform_system == 'Linux'",
 ]
 
 [project.scripts]
 helperdisplay = "helperdisplay.app:main"
+helperdisplay-shutdown = "helperdisplay.shutdown_button:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

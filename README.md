@@ -6,7 +6,7 @@ It will show the time and date, weather for home (postcode SM6 0BB) and central 
 
 ## Status
 
-**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phases 3A (renderer foundation), 3B (edge cases and fit/legibility rules), 3C (refresh policy and coordinator) and 3D (Waveshare V2 hardware adapter and bring-up smoke sequence)** are implemented; hardware verification on the Pi is pending. **Phase 4 (web UI: status/preview, rota/uniform editor, stations/hubs, weather locations and postcode lookup, settings, backup/restore and JSON API)** is implemented and awaiting owner review. Phases 5–6 have not started.
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phases 3A (renderer foundation), 3B (edge cases and fit/legibility rules), 3C (refresh policy and coordinator) and 3D (Waveshare V2 hardware adapter and bring-up smoke sequence)** are implemented; hardware verification on the Pi is pending. **Phase 4 (web UI/API)** and **Phase 5 (systemd units, installer, boot start, GPIO 5 shutdown-button daemon, production paths)** are implemented and awaiting owner review. Phase 6 (hardening/handover/soak) has not started.
 
 Phase 1 delivered:
 
@@ -132,7 +132,54 @@ While the simulator runs, editing `.helperdisplay-dev/config.json` directly has 
 - an **invalid** edit is left untouched on disk, reported in the log and in the store's status, and does **not** replace the working config or repaint the last good frame;
 - a later valid edit recovers automatically.
 
-Useful simulator options: `--config PATH`, `--output DIR`, `--watch-interval SECONDS`, `--ntp-wait SECONDS`, `--once`, `--max-frames N`, `--log-level DEBUG`, plus the Phase 2 live-data options below. Hardware mode (`--hardware`) adds `--busy-timeout SECONDS` and `--panel-smoke`, and defaults `--config` to `/var/lib/helperdisplay/config.json`.
+Useful simulator options: `--config PATH`, `--output DIR`, `--watch-interval SECONDS`, `--ntp-wait SECONDS`, `--once`, `--max-frames N`, `--log-level DEBUG`, plus the Phase 2 live-data options below. Hardware mode (`--hardware`) adds `--busy-timeout SECONDS` and `--panel-smoke`, and defaults `--config` to `/var/lib/helperdisplay/config.json` and, with `--live-data`, `--state`/`--status` to `/var/lib/helperdisplay/state.json` and `/var/lib/helperdisplay/status.json`.
+
+## Phase 5: appliance install, boot and shutdown
+
+Phase 5 adds the Raspberry Pi appliance pieces under `deploy/` and `src/helperdisplay/shutdown_button.py`.
+
+### Install on the Pi
+
+Clone/copy the repository onto Raspberry Pi OS Lite, enable SPI (`dtparam=spi=on`, then reboot), and run as root:
+
+```bash
+sudo bash deploy/install.sh
+# Optional: preview actions without changing the system
+bash deploy/install.sh --dry-run
+```
+
+The installer is idempotent and:
+
+- checks Raspberry Pi OS/Debian and that SPI is enabled (`/dev/spidev0.0` or `dtparam=spi=on`);
+- installs OS packages (`python3-venv`, `python3-pip`, `python3-dev`, `build-essential`);
+- creates the unprivileged `helperdisplay` system user in the `spi` and `gpio` groups;
+- deploys the application to `/opt/helperdisplay` and installs it into `/opt/helperdisplay/.venv` with the `[hardware]` extras (`spidev`, `gpiozero`, `lgpio`);
+- creates `/var/lib/helperdisplay` and installs the bundled default `config.json` only if none exists (mode `0640`, owned by `helperdisplay`);
+- creates an empty root-owned `/etc/helperdisplay/secrets.env` template (mode `0640`, root:`helperdisplay`) for `HELPERDISPLAY_RDM_CONSUMER_KEY` - never a key in the repo;
+- installs `deploy/systemd/helperdisplay.service` and `deploy/systemd/helperdisplay-shutdown.service` into `/etc/systemd/system`, reloads systemd, enables both at boot, and starts/restarts them (unless `--no-start`).
+
+Existing `/var/lib/helperdisplay/config.json`, `state.json`, and `/etc/helperdisplay/secrets.env` are preserved on re-runs. To install the RDM key later, edit `/etc/helperdisplay/secrets.env` on the Pi and run `sudo systemctl restart helperdisplay.service`; until then trains show `not configured` and the web status explains why.
+
+### Services and boot
+
+- **`helperdisplay.service`** runs as `helperdisplay` (`spi`/`gpio` supplementary groups), starts after `network.target`/`time-sync.target` without waiting on full network availability, loads the optional secrets env file, and runs:
+  `python -m helperdisplay --hardware --live-data --web --config /var/lib/helperdisplay/config.json --state /var/lib/helperdisplay/state.json --status /var/lib/helperdisplay/status.json`.
+  It uses `Restart=always`, `RestartSec=5`, `TimeoutStopSec=25` (enough for an in-flight panel refresh and the safe-to-power-off frame on SIGTERM), and bounded hardening (`ProtectSystem=strict`, `ReadWritePaths=/var/lib/helperdisplay`, `NoNewPrivileges`, `PrivateTmp`).
+- **`helperdisplay-shutdown.service`** runs separately as root and watches only GPIO 5 via `python -m helperdisplay.shutdown_button`. It restarts independently, so a display/web failure cannot disable the shutdown button.
+- No login is required at boot; config/state persist in `/var/lib/helperdisplay`. The web UI is served on the LAN and the footer/status page show the detected `http://<LAN-IP>:<port>` URL.
+
+### Shutdown button hardware and behaviour
+
+Wire a momentary normally-open push button between **GPIO 5 (BCM; physical pin 29)** and **GND**; the daemon uses the internal pull-up (active-low). Boot-time behavior:
+
+1. Press and hold the button for **3 seconds** (contact bounce below ~50 ms is ignored; short presses are ignored and logged).
+2. The root daemon logs the event and calls `systemctl poweroff` once; a continued hold does not repeat the request. If systemd cannot be reached, the failure is logged with no retry loop - release and long-press again after fixing the fault.
+3. systemd sends SIGTERM to `helperdisplay.service`; the app finishes any in-flight refresh, paints the **Shutting down / safe to unplug shortly** frame with a full refresh, closes the panel and exits 0.
+4. Once the safe screen is visible and board activity has stopped, unplug the USB power. Power is never cut automatically.
+
+Bring-up options: `python -m helperdisplay.shutdown_button --help`, `--dry-run` (logs without calling `systemctl`), `--pin`, `--hold`, `--debounce`, `--poll-interval`, `--log-level`. Hardware libraries are imported lazily so the module is testable without GPIO.
+
+Verify on the Pi: `sudo systemctl status helperdisplay.service helperdisplay-shutdown.service`, reboot and cold-plug for unattended start, open the LAN URL from a phone/computer, and test short press (nothing) versus 3 s hold (safe screen then halt). On-panel `--hardware --panel-smoke` verification remains an owner action.
 
 ## Phase 2: live data, state and status
 
@@ -146,7 +193,7 @@ Live data is **opt-in** and off by default, so plain simulator runs remain offli
 .\.venv\Scripts\python.exe -m helperdisplay --simulator --live-data
 ```
 
-Options: `--live-data` (enable providers), `--state PATH` (`state.json`, default `.helperdisplay-dev/state.json`), `--status PATH` (status JSON, default `.helperdisplay-dev/status.json`). `--state`/`--status` require `--live-data`. In one-shot mode providers are refreshed synchronously before exit; long-running mode uses a background data thread so display painting is never blocked.
+Options: `--live-data` (enable providers), `--state PATH` (`state.json`, default `.helperdisplay-dev/state.json` in simulator, `/var/lib/helperdisplay/state.json` in hardware mode), `--status PATH` (status JSON, default `.helperdisplay-dev/status.json` in simulator, `/var/lib/helperdisplay/status.json` in hardware mode). `--state`/`--status` require `--live-data`. In one-shot mode providers are refreshed synchronously before exit; long-running mode uses a background data thread so display painting is never blocked.
 
 | Artifact | Contents |
 | --- | --- |
@@ -184,6 +231,7 @@ The suite covers:
 - **Trains:** WLT/CSH fixtures (delays, cancellations, missing/TBC platforms, through-train `via` labels, hub filtering and ordering, hidden platforms, truncation flags, malformed/SOAP/fault shapes), request shape/headers, env key handling and non-leakage, missing-key behaviour, disabled stations, per-station isolation, cache/freshness at 3 minutes, single-flight and the hard poll deadline.
 - **Data service and state:** resolution/cache/manual/unresolved paths, boot and config-save refresh triggers, status payload/file freshness gating, runtime scheduling, atomic corrupted-entry-tolerant state loading, and simulator integration with all upstreams faked.
 - **Web UI and API (Phase 4):** all pages render with local assets only; same-origin JSON write guards and security headers; status payload shape without secrets; config GET/PUT validation with last-good preservation; 648 × 480 preview PNG for valid drafts and field errors for invalid ones; manual coordinates and postcode lookup success/failure without config writes; refresh/backup/restore; running Waitress server with the coordinator painting; bind-failure cleanup.
+- **Appliance behaviour (Phase 5):** shutdown-button debounce/hold state machine (short presses, glitches, three-second hold, single poweroff request per hold, failure logging/no retry loop, re-arm after release, exception containment), `systemctl poweroff` invocation and errors, lazy GPIO import, CLI validation, systemd unit contents (user/groups/restart/stop timeout/optional secrets file/early boot/no network-online wait), production state/status/config paths, and installer completeness/syntax.
 
 ## Configuration
 
@@ -238,15 +286,20 @@ src/helperdisplay/
     api.py                    JSON API endpoints, status payload, validation/error envelopes
     templates/                base, status, rota, stations, weather, settings, backup, error, actions
     static/                   local CSS/JS (preview, editors, lookup, backup/restore)
+  shutdown_button.py          root GPIO 5 hold-to-shutdown daemon (lazy gpiozero import)
+deploy/
+  systemd/helperdisplay.service           unprivileged display/web service
+  systemd/helperdisplay-shutdown.service  root shutdown-button service
+  install.sh                  Pi installer (OS/SPI check, user, venv, config, secrets template, units)
 tests/
   conftest.py
   fixtures/                   sanitised postcode/weather/train JSON fixtures
   golden/                     deterministic 648 x 480 dashboard PNG and layout tests
-  unit/                       schema, store, state, providers, service, scheduler, Waveshare adapter
-  integration/                simulator app loop/CLI and optional live-data wiring
+  unit/                       schema, store, state, providers, service, scheduler, Waveshare adapter, shutdown button, deploy
+  integration/                simulator app loop/CLI, live-data wiring and web UI refresh integration
 ```
 
-Deployment units are intentionally absent until Phase 5. `state.py` and `providers/service.py` provide the data/status layer; `scheduler.py` owns the refresh policy and panel lifecycle, and the Phase 4 web UI/API is complete in `web/`.
+`state.py` and `providers/service.py` provide the data/status layer; `scheduler.py` owns the refresh policy and panel lifecycle; `web/` contains the complete Phase 4 UI/API; `deploy/` and `shutdown_button.py` contain the Phase 5 appliance pieces. Phase 6 hardening/soak/handover docs remain.
 
 ## Planning documents
 
@@ -258,4 +311,4 @@ Deployment units are intentionally absent until Phase 5. `state.py` and `provide
 
 ## Next step
 
-Review Phase 2, Phase 3A/3B/3C/3D and the complete Phase 4 web UI/API, then instruct Phase 5 (appliance behaviour: systemd units, install script, boot start, shutdown button and footer URL). Hardware bring-up verification on the Pi (`--hardware --panel-smoke`) and the live WLT/CSH board check remain owner actions. Before Phase 2 is signed off, the owner needs to register for Rail Data Marketplace, subscribe to the *Live Departure Board* product and install the Consumer key on the device; the key must not be committed or sent in chat. The first live WLT/CSH board check should confirm calling points, Thameslink through trains, `via` labels and platform/status fields.
+Review Phase 2, Phase 3A/3B/3C/3D, Phase 4 (web UI/API) and Phase 5 (appliance install, boot and shutdown), then instruct Phase 6 (hardening and handover). Hardware actions on the Pi remain owner tasks: run `deploy/install.sh`, verify cold-plug/reboot boot, test the GPIO 5 shutdown button, run `--hardware --panel-smoke`, and complete the live WLT/CSH board check once the Rail Data Marketplace Consumer key is installed in `/etc/helperdisplay/secrets.env`. The key must not be committed or sent in chat.

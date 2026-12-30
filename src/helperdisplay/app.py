@@ -39,6 +39,8 @@ DEFAULT_DEV_OUTPUT_DIR = DEV_STATE_DIR / "simulator"
 DEFAULT_DEV_STATE_PATH = DEV_STATE_DIR / "state.json"
 DEFAULT_DEV_STATUS_PATH = DEV_STATE_DIR / "status.json"
 PRODUCTION_CONFIG_PATH = Path("/var/lib/helperdisplay/config.json")
+PRODUCTION_STATE_PATH = Path("/var/lib/helperdisplay/state.json")
+PRODUCTION_STATUS_PATH = Path("/var/lib/helperdisplay/status.json")
 
 
 def detect_lan_url(port: int) -> str | None:
@@ -478,13 +480,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--state",
         type=Path,
         default=None,
-        help=f"state.json path used with --live-data (default: {DEFAULT_DEV_STATE_PATH})",
+        help=(
+            "state.json path used with --live-data "
+            f"(default: {DEFAULT_DEV_STATE_PATH} simulator, {PRODUCTION_STATE_PATH} hardware)"
+        ),
     )
     parser.add_argument(
         "--status",
         type=Path,
         default=None,
-        help=f"data status JSON path used with --live-data (default: {DEFAULT_DEV_STATUS_PATH})",
+        help=(
+            "data status JSON path used with --live-data "
+            f"(default: {DEFAULT_DEV_STATUS_PATH} simulator, {PRODUCTION_STATUS_PATH} hardware)"
+        ),
     )
     parser.add_argument(
         "--web",
@@ -537,8 +545,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     data_service: DataService | None = None
     if args.live_data:
-        state_path = args.state or DEFAULT_DEV_STATE_PATH
-        status_path = args.status or DEFAULT_DEV_STATUS_PATH
+        state_path = args.state or (
+            PRODUCTION_STATE_PATH if args.hardware else DEFAULT_DEV_STATE_PATH
+        )
+        status_path = args.status or (
+            PRODUCTION_STATUS_PATH if args.hardware else DEFAULT_DEV_STATUS_PATH
+        )
         state_store = StateStore(state_path)
         data_service = build_data_service(state_store, status_path=status_path)
         logger.info(

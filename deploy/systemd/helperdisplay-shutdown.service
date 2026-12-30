@@ -1,0 +1,23 @@
+[Unit]
+Description=HelperDisplay shutdown button daemon (GPIO 5, 3 s hold)
+Documentation=file:///opt/helperdisplay/README.md
+After=local-fs.target
+# Separate from helperdisplay.service so a web/display failure cannot disable
+# the physical clean-shutdown control.
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/helperdisplay
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/helperdisplay/.venv/bin/python -m helperdisplay.shutdown_button --pin 5 --hold 3 --debounce 0.05
+Restart=always
+RestartSec=2
+TimeoutStopSec=5
+# Runs as root and needs /dev/gpiochip* access; no filesystem hardening that
+# would block GPIO or systemctl is applied here.
+
+[Install]
+WantedBy=multi-user.target

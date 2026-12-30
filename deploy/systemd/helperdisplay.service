@@ -1,0 +1,39 @@
+[Unit]
+Description=HelperDisplay kitchen e-paper dashboard
+Documentation=file:///opt/helperdisplay/README.md
+# Start early without blocking boot on full network availability; the app
+# shows a waiting state until NTP/data arrive and paints cached content meanwhile.
+After=network.target time-sync.target
+Wants=time-sync.target
+
+[Service]
+Type=simple
+User=helperdisplay
+Group=helperdisplay
+SupplementaryGroups=spi gpio
+WorkingDirectory=/opt/helperdisplay
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Optional: absent or empty file is fine; trains show "not configured".
+EnvironmentFile=-/etc/helperdisplay/secrets.env
+ExecStart=/opt/helperdisplay/.venv/bin/python -m helperdisplay --hardware --live-data --web --config /var/lib/helperdisplay/config.json --state /var/lib/helperdisplay/state.json --status /var/lib/helperdisplay/status.json
+Restart=always
+RestartSec=5
+# Leaves time for an in-flight panel update and the safe-to-power-off frame.
+TimeoutStopSec=25
+KillSignal=SIGTERM
+
+# Bounded hardening suitable for the unprivileged display service.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/helperdisplay
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=yes
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

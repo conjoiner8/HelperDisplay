@@ -185,6 +185,67 @@ def empty_sections_frame():
     return render_dashboard_frame(parse_config_json(json.dumps(data)), now=FIXED_UTC)
 
 
+def test_train_layout_shares_four_departure_lines_between_stations():
+    blocks = layout.train_station_layout([2, 2])
+    assert tuple(block[0] for block in blocks) == layout.STATION_HEADING_YS
+    assert tuple(block[1] for block in blocks) == layout.DEPARTURE_ROW_YS
+    assert blocks[1][2] == layout.STATION_HEADING_YS[1] - 4
+
+    zone = layout.ZONES["trains"]
+    for counts in ([4], [3, 1], [1, 3], [1, 1]):
+        blocks = layout.train_station_layout(counts)
+        previous_last_row = None
+        for index, (heading_y, row_ys, divider_y) in enumerate(blocks):
+            assert zone.top < heading_y < zone.bottom
+            assert len(row_ys) == counts[index]
+            assert all(zone.top < row_y < zone.bottom for row_y in row_ys)
+            assert max(row_ys) + 18 <= zone.bottom
+            if previous_last_row is not None:
+                assert heading_y > previous_last_row + 10
+                assert divider_y == heading_y - 4
+            if divider_y is not None:
+                assert zone.top < divider_y < zone.bottom
+            previous_last_row = max(row_ys)
+
+
+def test_single_station_four_departures_and_split_three_one_render_without_warnings():
+    normal = normal_state()
+    single_data = json.loads(config_to_json_bytes(load_default_config()))
+    single_data["trains"]["stations"] = [
+        {"crs": "WLT", "label": "Wallington", "max_departures": 4, "enabled": True},
+        {"crs": "CSH", "label": "Carshalton", "max_departures": 2, "enabled": False},
+    ]
+    single_config = parse_config_json(json.dumps(single_data))
+    single_state = State(
+        weather=normal.weather,
+        trains={"WLT": station_snapshot(single_config, "WLT", fetched_at=FIXED_FETCHED)},
+    )
+    single_frame = render_dashboard_frame(
+        single_config, now=FIXED_UTC, state=single_state, web_address=WEB_ADDRESS
+    )
+    assert_frame_contract(single_frame)
+    assert len(single_state.trains["WLT"].departures) == 4
+
+    split_data = json.loads(config_to_json_bytes(load_default_config()))
+    split_data["trains"]["stations"][0]["max_departures"] = 3
+    split_data["trains"]["stations"][1]["max_departures"] = 1
+    split_config = parse_config_json(json.dumps(split_data))
+    split_state = State(
+        weather=normal.weather,
+        trains={
+            "WLT": station_snapshot(split_config, "WLT", fetched_at=FIXED_FETCHED),
+            "CSH": station_snapshot(split_config, "CSH", fetched_at=FIXED_FETCHED),
+        },
+    )
+    split_frame = render_dashboard_frame(
+        split_config, now=FIXED_UTC, state=split_state, web_address=WEB_ADDRESS
+    )
+    assert_frame_contract(split_frame)
+    assert len(split_state.trains["WLT"].departures) == 3
+    assert len(split_state.trains["CSH"].departures) == 1
+    assert single_frame.image.tobytes() != split_frame.image.tobytes()
+
+
 def assert_frame_contract(frame, *, label: str = FRAME_LABEL):
     frame.validate()
     assert frame.image.size == (PANEL_WIDTH, PANEL_HEIGHT)

@@ -255,20 +255,22 @@ def _draw_trains(
         )
 
     if not enabled:
-        canvas.text(layout.MARGIN, layout.STATION_HEADING_YS[0], "Not configured", font_body)
+        canvas.text(layout.MARGIN, layout.TRAIN_FIRST_HEADING_Y, "Not configured", font_body)
         return
 
-    for index, (station, snapshot, section) in enumerate(blocks[:2]):
-        heading_y = layout.STATION_HEADING_YS[index]
-        row_ys = layout.DEPARTURE_ROW_YS[index]
-
+    station_layout = layout.train_station_layout(
+        [station.max_departures for station, _snapshot, _section in blocks]
+    )
+    for (station, snapshot, section), (heading_y, row_ys, divider_y) in zip(
+        blocks[:2], station_layout
+    ):
         canvas.text(
             layout.MARGIN, heading_y, station.label.upper(), font_header,
             max_width=layout.TRAIN_HEADING_MAX_WIDTH,
             warning=f"trains.{station.crs}.label",
         )
-        if index > 0:
-            canvas.line(layout.MARGIN, heading_y - 4, layout.CONTENT_RIGHT, heading_y - 4)
+        if divider_y is not None:
+            canvas.line(layout.MARGIN, divider_y, layout.CONTENT_RIGHT, divider_y)
 
         if snapshot is None:
             message = TRAINS_UNAVAILABLE

@@ -316,10 +316,51 @@ def test_stations_reject_more_than_two_and_duplicate_crs(config_dict):
     assert any(i.path == "trains.stations" and "duplicate CRS" in i.message for i in issues)
 
 
-@pytest.mark.parametrize("value", [0, 3, -1, "2", 2.0])
+@pytest.mark.parametrize("value", [0, 5, -1, "2", 2.0])
 def test_station_departure_count_is_bounded(config_dict, value):
     config_dict["trains"]["stations"][0]["max_departures"] = value
     assert "trains.stations.0.max_departures" in issue_paths(config_dict)
+
+
+def test_single_enabled_station_can_show_four_departures(config_dict):
+    config_dict["trains"]["stations"][0]["max_departures"] = 4
+    config_dict["trains"]["stations"][1]["enabled"] = False
+    parsed = validate_config_data(config_dict)
+    assert parsed.trains.stations[0].max_departures == 4
+    assert parsed.trains.stations[1].enabled is False
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "first_enabled", "second_enabled"),
+    [
+        (3, 1, True, True),
+        (1, 3, True, True),
+        (4, 4, True, False),
+        (4, 4, False, True),
+    ],
+)
+def test_departure_total_of_four_is_accepted_across_enabled_stations(
+    config_dict, first, second, first_enabled, second_enabled
+):
+    config_dict["trains"]["stations"][0]["max_departures"] = first
+    config_dict["trains"]["stations"][0]["enabled"] = first_enabled
+    config_dict["trains"]["stations"][1]["max_departures"] = second
+    config_dict["trains"]["stations"][1]["enabled"] = second_enabled
+    validate_config_data(config_dict)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [(3, 2), (2, 3), (4, 1), (1, 4), (3, 3), (4, 4)],
+)
+def test_enabled_departure_total_over_four_is_rejected(config_dict, first, second):
+    config_dict["trains"]["stations"][0]["max_departures"] = first
+    config_dict["trains"]["stations"][1]["max_departures"] = second
+    issues = schema_issues(config_dict)
+    assert any(
+        i.path == "trains.stations" and "at most 4 total departure lines" in i.message
+        for i in issues
+    )
 
 
 @pytest.mark.parametrize("value", [0, 1, "true", None])

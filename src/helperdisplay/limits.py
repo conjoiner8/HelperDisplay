@@ -23,7 +23,11 @@ KIDS_CELL_PADDING = 4
 
 # Bounded list sizes.
 MAX_STATIONS = 2
-MAX_DEPARTURES_PER_STATION = 2
+# The trains zone fits four departure lines in total across enabled stations.
+# A single enabled station can use all four; the per-station bound only caps
+# how many one station may request.
+MAX_DEPARTURES_PER_STATION = 4
+MAX_TOTAL_DEPARTURES = 4
 MIN_DEPARTURES_PER_STATION = 1
 MAX_CENTRAL_HUBS = 20
 MIN_CENTRAL_HUBS = 1

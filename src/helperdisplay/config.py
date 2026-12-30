@@ -333,6 +333,17 @@ class TrainsConfig(_Model):
             raise ValueError("stations must not contain duplicate CRS codes")
         return value
 
+    @field_validator("stations")
+    @classmethod
+    def _total_enabled_departures_fit(cls, value: tuple[StationConfig, ...]) -> tuple[StationConfig, ...]:
+        total = sum(station.max_departures for station in value if station.enabled)
+        if total > limits.MAX_TOTAL_DEPARTURES:
+            raise ValueError(
+                f"enabled stations request {total} departure lines; the display fits at most "
+                f"{limits.MAX_TOTAL_DEPARTURES} total departure lines"
+            )
+        return value
+
 
 class RotaEntry(_Model):
     uniform: UniformNote

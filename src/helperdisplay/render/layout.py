@@ -2,17 +2,18 @@
 
 Zone boundaries are multiples of 8 px so refresh counters, pixel diffing and
 any later windowed partial refresh stay deterministic. The layout is sized
-specifically for two weather blocks, two stations (two departures each) and
-two children with a dedicated Uniform / Pack column.
+specifically for two weather blocks, up to two stations sharing four total
+departure lines, and two children with a dedicated Uniform / Pack column.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from ..display.base import PANEL_WIDTH, Zone
-from ..limits import WEEKDAYS
+from ..limits import MAX_DEPARTURES_PER_STATION, WEEKDAYS
 
 LONDON = ZoneInfo("Europe/London")
 
@@ -40,8 +41,13 @@ WEATHER_DETAIL_Y = 134
 WEATHER_ICON_SIZE = 24
 WEATHER_LABEL_MAX_WIDTH = WEATHER_SPLIT_X - MARGIN  # narrower of the two columns
 
-# Trains: header + two station blocks of two departures each.
+# Trains: header + station blocks sharing four departure lines in total.
 TRAINS_HEADER_Y = 168
+TRAIN_FIRST_HEADING_Y = 188
+TRAIN_ROW_SPACING = 20
+TRAIN_BLOCK_GAP = 6
+TRAIN_DIVIDER_OFFSET = 4
+# Default 2 + 2 geometry (kept as constants for compatibility/tests).
 STATION_HEADING_YS = (188, 254)
 DEPARTURE_ROW_YS = ((208, 228), (274, 294))
 TRAIN_TIME_X = MARGIN
@@ -110,6 +116,30 @@ def weather_column_bounds(location_id: str) -> tuple[int, int]:
     if location_id == "central_london":
         return WEATHER_SPLIT_X + MARGIN, CONTENT_RIGHT
     raise KeyError(location_id)
+
+
+def train_station_layout(
+    departure_counts: Sequence[int],
+) -> tuple[tuple[int, tuple[int, ...], int | None], ...]:
+    """Return ``(heading_y, row_ys, divider_y)`` for up to two enabled stations.
+
+    Each block gets one heading plus its configured departure lines (1–4 per
+    station, with the config validator enforcing that the enabled total is at
+    most four so everything fits inside the trains zone). The default 2 + 2
+    counts reproduce ``STATION_HEADING_YS``/``DEPARTURE_ROW_YS`` exactly.
+    """
+
+    blocks: list[tuple[int, tuple[int, ...], int | None]] = []
+    heading_y = TRAIN_FIRST_HEADING_Y
+    for index, raw_count in enumerate(departure_counts[:2]):
+        count = max(1, min(int(raw_count), MAX_DEPARTURES_PER_STATION))
+        row_ys = tuple(
+            heading_y + TRAIN_ROW_SPACING * (line + 1) for line in range(count)
+        )
+        divider_y = heading_y - TRAIN_DIVIDER_OFFSET if index > 0 else None
+        blocks.append((heading_y, row_ys, divider_y))
+        heading_y += TRAIN_ROW_SPACING * (1 + count) + TRAIN_BLOCK_GAP
+    return tuple(blocks)
 
 
 def total_width() -> int:

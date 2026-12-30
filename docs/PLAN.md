@@ -99,7 +99,7 @@ Approximate layout (not to scale; names and times are illustrative):
 
 The 648 × 480 canvas is sized for the confirmed content:
 
-- 2 stations (Wallington and Carshalton) with 2 departures each.
+- 2 stations (Wallington and Carshalton) sharing 4 departure lines in total; the default is 2 departures each, and disabling one station allows the other to show up to 4.
 - 2 children, each with a uniform/pack note and before/after activity lists.
 
 The final character/line limits will be set by layout tests and validated against typical content such as "PE kit + trainers" and multi-item activity notes. The web UI will preview the exact result and block content that cannot fit legibly rather than shrinking text indefinitely. If a real note needs more room, the layout will be adjusted before the renderer is finalised. Adding a third station/child or more departures later would be a layout revision.

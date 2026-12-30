@@ -4,7 +4,7 @@
 {% block content %}
 <section class="card">
   <h2>Train stations</h2>
-  <p class="hint">Up to {{ limits.MAX_STATIONS }} stations, each with 1&ndash;{{ limits.MAX_DEPARTURES_PER_STATION }} departures. Defaults are Wallington (WLT) and Carshalton (CSH), not Carshalton Beeches.</p>
+  <p class="hint">Up to {{ limits.MAX_STATIONS }} stations, each with 1&ndash;{{ limits.MAX_DEPARTURES_PER_STATION }} departures, but the enabled stations together may use at most {{ limits.MAX_TOTAL_DEPARTURES }} departure lines. Disable one station to give the other up to {{ limits.MAX_DEPARTURES_PER_STATION }} departures. Defaults are Wallington (WLT) and Carshalton (CSH), not Carshalton Beeches.</p>
   <div id="stations-list">
     {% for station in config.trains.stations %}
     <div class="station-row" data-station-index="{{ loop.index0 }}">

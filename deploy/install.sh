@@ -126,6 +126,55 @@ install_packages() {
   run env DEBIAN_FRONTEND=noninteractive apt-get update
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     python3 python3-venv python3-pip python3-dev build-essential swig
+
+  # lgpio's Python binding links against the C library (-llgpio). Install the
+  # runtime/dev packages when this OS image provides them; Trixie ships only
+  # the versioned runtime library on some images, handled below.
+  if apt-cache show liblgpio1 >/dev/null 2>&1; then
+    log "Installing liblgpio1 runtime library."
+    run env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends liblgpio1
+  fi
+  if apt-cache show liblgpio-dev >/dev/null 2>&1; then
+    log "Installing liblgpio-dev headers/linker library."
+    run env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends liblgpio-dev
+  fi
+}
+
+ensure_lgpio_linker_name() {
+  # pip builds lgpio from source and links with -llgpio, which needs the
+  # unversioned liblgpio.so linker name. Some Raspberry Pi OS images (Trixie)
+  # ship only liblgpio.so.1 without the -dev symlink. Provide it when safe.
+  if (( DRY_RUN )); then
+    log "DRY-RUN: ensure liblgpio.so linker library is available for lgpio build"
+    return 0
+  fi
+  if ldconfig -p 2>/dev/null | grep -Eq 'liblgpio\.so([[:space:]]|$)'; then
+    return 0
+  fi
+  local versioned=""
+  versioned="$(ldconfig -p 2>/dev/null | awk '/liblgpio\.so\.1/ {print $NF; exit}')"
+  if [[ -z "$versioned" ]]; then
+    local candidate
+    for candidate in /usr/lib/*-linux-gnu/liblgpio.so.1 /usr/local/lib/liblgpio.so.1 /lib/*-linux-gnu/liblgpio.so.1; do
+      if [[ -e "$candidate" ]]; then
+        versioned="$candidate"
+        break
+      fi
+    done
+  fi
+  if [[ -n "$versioned" && -e "$versioned" ]]; then
+    local libdir
+    libdir="$(dirname "$versioned")"
+    log "Creating linker symlink $libdir/liblgpio.so -> $versioned."
+    run ln -sf "$versioned" "$libdir/liblgpio.so"
+    run ldconfig
+    return 0
+  fi
+  if [[ -e /usr/local/lib/liblgpio.so ]]; then
+    run ldconfig
+    return 0
+  fi
+  die "liblgpio C library was not found. Install liblgpio-dev (or the Raspberry Pi lgpio library from its source) and re-run this installer."
 }
 
 ensure_user_and_groups() {
@@ -268,6 +317,7 @@ require_root
 check_platform
 check_spi
 install_packages
+ensure_lgpio_linker_name
 ensure_user_and_groups
 install_application
 install_config_and_secrets

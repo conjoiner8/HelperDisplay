@@ -151,7 +151,7 @@ bash deploy/install.sh --dry-run
 The installer is idempotent and:
 
 - checks Raspberry Pi OS/Debian and that SPI is enabled (`/dev/spidev0.0` or `dtparam=spi=on`);
-- installs OS packages (`python3-venv`, `python3-pip`, `python3-dev`, `build-essential`, `swig` - needed to build `lgpio`);
+- installs OS packages (`python3-venv`, `python3-pip`, `python3-dev`, `build-essential`, `swig`, plus `liblgpio1`/`liblgpio-dev` when available) needed to build `lgpio`; on images such as Trixie that ship only `liblgpio.so.1`, the installer creates the missing unversioned `liblgpio.so` linker symlink before building;
 - creates the unprivileged `helperdisplay` system user in the `spi` and `gpio` groups;
 - deploys the application to `/opt/helperdisplay` and installs it into `/opt/helperdisplay/.venv` with the `[hardware]` extras (`spidev`, `gpiozero`, `lgpio`);
 - creates `/var/lib/helperdisplay` and installs the bundled default `config.json` only if none exists (mode `0640`, owned by `helperdisplay`);

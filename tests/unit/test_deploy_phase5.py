@@ -73,6 +73,7 @@ def test_installer_is_complete_and_lf_only():
     for needle in (
         "apt-get update",
         "python3-venv",
+        "build-essential swig",
         "/opt/helperdisplay",
         "/var/lib/helperdisplay",
         "/etc/helperdisplay/secrets.env",

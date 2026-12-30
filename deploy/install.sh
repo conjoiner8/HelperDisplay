@@ -122,10 +122,10 @@ install_packages() {
     return 0
   fi
   command -v apt-get >/dev/null 2>&1 || die "apt-get is required to install OS packages (or use --skip-apt)."
-  log "Installing OS packages (python3 venv/pip/dev, C toolchain for lgpio)."
+  log "Installing OS packages (python3 venv/pip/dev, C toolchain + swig for lgpio)."
   run env DEBIAN_FRONTEND=noninteractive apt-get update
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    python3 python3-venv python3-pip python3-dev build-essential
+    python3 python3-venv python3-pip python3-dev build-essential swig
 }
 
 ensure_user_and_groups() {

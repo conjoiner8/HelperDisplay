@@ -207,6 +207,8 @@ install_application() {
       --exclude='__pycache__' \
       --exclude='*.pyc' \
       -cf - . | tar -C "$INSTALL_DIR" -xf -
+    # Clean up any lgpio notification pipes left in the old working directory.
+    rm -f "$INSTALL_DIR"/.lgd-nfy* 2>/dev/null || true
   fi
   if [[ ! -x "$INSTALL_DIR/.venv/bin/python" ]]; then
     log "Creating Python virtual environment at $INSTALL_DIR/.venv."

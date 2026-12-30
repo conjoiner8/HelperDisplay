@@ -27,6 +27,10 @@ def test_helperdisplay_service_unit():
     assert "User=helperdisplay" in lines
     assert "Group=helperdisplay" in lines
     assert "SupplementaryGroups=spi gpio" in lines
+    assert "RuntimeDirectory=helperdisplay" in lines
+    assert "WorkingDirectory=/run/helperdisplay" in lines
+    assert "Environment=GPIOZERO_PIN_FACTORY=lgpio" in lines
+    assert "ReadWritePaths=/var/lib/helperdisplay /run/helperdisplay" in lines
     assert "EnvironmentFile=-/etc/helperdisplay/secrets.env" in lines
     assert "Restart=always" in lines
     assert "RestartSec=5" in lines
@@ -53,6 +57,9 @@ def test_helperdisplay_service_unit():
 def test_shutdown_service_unit_is_root_and_separate():
     lines = unit_lines("helperdisplay-shutdown.service")
     assert "User=root" in lines
+    assert "RuntimeDirectory=helperdisplay-shutdown" in lines
+    assert "WorkingDirectory=/run/helperdisplay-shutdown" in lines
+    assert "Environment=GPIOZERO_PIN_FACTORY=lgpio" in lines
     assert "Restart=always" in lines
     assert "WantedBy=multi-user.target" in lines
     exec_start = next(line for line in lines if line.startswith("ExecStart="))

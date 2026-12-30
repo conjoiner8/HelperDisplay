@@ -9,9 +9,14 @@ After=local-fs.target
 Type=simple
 User=root
 Group=root
-WorkingDirectory=/opt/helperdisplay
+# lgpio creates its notification pipe (.lgd-nfy*) in the current working
+# directory; keep it in a private writable runtime directory.
+RuntimeDirectory=helperdisplay-shutdown
+RuntimeDirectoryMode=0750
+WorkingDirectory=/run/helperdisplay-shutdown
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=GPIOZERO_PIN_FACTORY=lgpio
 ExecStart=/opt/helperdisplay/.venv/bin/python -m helperdisplay.shutdown_button --pin 5 --hold 3 --debounce 0.05
 Restart=always
 RestartSec=2

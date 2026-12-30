@@ -11,9 +11,15 @@ Type=simple
 User=helperdisplay
 Group=helperdisplay
 SupplementaryGroups=spi gpio
-WorkingDirectory=/opt/helperdisplay
+# lgpio creates its notification pipe (.lgd-nfy*) in the current working
+# directory, so use a writable per-service runtime directory rather than the
+# read-only /opt/helperdisplay application tree.
+RuntimeDirectory=helperdisplay
+RuntimeDirectoryMode=0750
+WorkingDirectory=/run/helperdisplay
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=GPIOZERO_PIN_FACTORY=lgpio
 # Optional: absent or empty file is fine; trains show "not configured".
 EnvironmentFile=-/etc/helperdisplay/secrets.env
 ExecStart=/opt/helperdisplay/.venv/bin/python -m helperdisplay --hardware --live-data --web --config /var/lib/helperdisplay/config.json --state /var/lib/helperdisplay/state.json --status /var/lib/helperdisplay/status.json
@@ -28,7 +34,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/var/lib/helperdisplay
+ReadWritePaths=/var/lib/helperdisplay /run/helperdisplay
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK

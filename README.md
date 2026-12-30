@@ -164,8 +164,8 @@ Existing `/var/lib/helperdisplay/config.json`, `state.json`, and `/etc/helperdis
 
 - **`helperdisplay.service`** runs as `helperdisplay` (`spi`/`gpio` supplementary groups), starts after `network.target`/`time-sync.target` without waiting on full network availability, loads the optional secrets env file, and runs:
   `python -m helperdisplay --hardware --live-data --web --config /var/lib/helperdisplay/config.json --state /var/lib/helperdisplay/state.json --status /var/lib/helperdisplay/status.json`.
-  It uses `Restart=always`, `RestartSec=5`, `TimeoutStopSec=25` (enough for an in-flight panel refresh and the safe-to-power-off frame on SIGTERM), and bounded hardening (`ProtectSystem=strict`, `ReadWritePaths=/var/lib/helperdisplay`, `NoNewPrivileges`, `PrivateTmp`).
-- **`helperdisplay-shutdown.service`** runs separately as root and watches only GPIO 5 via `python -m helperdisplay.shutdown_button`. It restarts independently, so a display/web failure cannot disable the shutdown button.
+  It uses `Restart=always`, `RestartSec=5`, `TimeoutStopSec=25` (enough for an in-flight panel refresh and the safe-to-power-off frame on SIGTERM), and bounded hardening (`ProtectSystem=strict`, `ReadWritePaths=/var/lib/helperdisplay /run/helperdisplay`, `NoNewPrivileges`, `PrivateTmp`). Its working directory is the writable `RuntimeDirectory=helperdisplay` (`/run/helperdisplay`) because `lgpio` creates a `.lgd-nfy*` notification pipe in the current directory; `GPIOZERO_PIN_FACTORY=lgpio` prevents silent fallback to unusable pin factories.
+- **`helperdisplay-shutdown.service`** runs separately as root, uses its own writable `RuntimeDirectory=helperdisplay-shutdown` (`/run/helperdisplay-shutdown`) for the same lgpio notification pipe, and watches only GPIO 5 via `python -m helperdisplay.shutdown_button`. It restarts independently, so a display/web failure cannot disable the shutdown button.
 - No login is required at boot; config/state persist in `/var/lib/helperdisplay`. The web UI is served on the LAN and the footer/status page show the detected `http://<LAN-IP>:<port>` URL.
 
 ### Shutdown button hardware and behaviour

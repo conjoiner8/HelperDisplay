@@ -30,7 +30,7 @@ def test_bundled_defaults_match_approved_values(default_config):
     assert config.schema_version == 1
     assert config.weather.refresh_minutes == 30
     assert config.weather.locations.home.label == "Home"
-    assert config.weather.locations.home.postcode == "SM6 0BB"
+    assert config.weather.locations.home.postcode == "SM6 XXX"
     assert config.weather.locations.home.mode == "postcode"
     assert config.weather.locations.central_london.label == "Central London"
     assert config.weather.locations.central_london.postcode == "SE1 9SP"
@@ -51,7 +51,7 @@ def test_default_config_round_trips_through_canonical_json(default_config):
     assert parsed == default_config
     assert config_to_json_bytes(parsed) == raw
     assert parse_config_json(raw.decode("utf-8")) == default_config
-    assert config_to_dict(default_config)["weather"]["locations"]["home"]["postcode"] == "SM6 0BB"
+    assert config_to_dict(default_config)["weather"]["locations"]["home"]["postcode"] == "SM6 XXX"
 
 
 # ---------------------------------------------------------------------------
@@ -62,10 +62,10 @@ def test_default_config_round_trips_through_canonical_json(default_config):
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        ("SM6 0BB", "SM6 0BB"),
-        ("sm60bb", "SM6 0BB"),
-        ("  sm6   0bb  ", "SM6 0BB"),
-        ("SM6\t0BB", "SM6 0BB"),
+        ("SM6 XXX", "SM6 XXX"),
+        ("sm6xxx", "SM6 XXX"),
+        ("  sm6   xxx  ", "SM6 XXX"),
+        ("SM6\tXXX", "SM6 XXX"),
         ("w8 5se", "W8 5SE"),
         ("SE19SP", "SE1 9SP"),
         ("GIR 0AA", "GIR 0AA"),
@@ -92,7 +92,7 @@ def test_postcode_normalisation_accepts_and_canonicalises(raw, expected):
     assert parsed.weather.locations.home.postcode == expected
 
 
-@pytest.mark.parametrize("bad", ["", "   ", "1234", "SM6 0B", "SM6 0BBB", "SM6-0BB", "ZZ99 9ZZZ", 12345])
+@pytest.mark.parametrize("bad", ["", "   ", "1234", "SM6 0B", "SM6 XXXB", "SM6-XXX", "ZZ99 9ZZZ", 12345])
 def test_postcode_rejects_malformed_values(config_dict, bad):
     config_dict["weather"]["locations"]["home"]["postcode"] = bad
     issues = schema_issues(config_dict)
@@ -141,7 +141,7 @@ def test_location_rejects_postcode_and_coordinates_together(config_dict):
 
 
 def test_location_rejects_postcode_with_only_one_coordinate(config_dict):
-    config_dict["weather"]["locations"]["home"] = {"label": "Home", "postcode": "SM6 0BB", "latitude": 51.36}
+    config_dict["weather"]["locations"]["home"] = {"label": "Home", "postcode": "SM6 XXX", "latitude": 51.36}
     assert "weather.locations.home" in issue_paths(config_dict)
 
 
@@ -191,7 +191,7 @@ def test_kensington_high_street_alternative_is_a_config_edit(config_dict):
 def test_weather_requires_both_named_locations(config_dict):
     del config_dict["weather"]["locations"]["central_london"]
     assert "weather.locations.central_london" in issue_paths(config_dict)
-    config_dict["weather"]["locations"] = {"home": {"label": "Home", "postcode": "SM6 0BB"}, "work": {"label": "Work", "postcode": "SE1 9SP"}}
+    config_dict["weather"]["locations"] = {"home": {"label": "Home", "postcode": "SM6 XXX"}, "work": {"label": "Work", "postcode": "SE1 9SP"}}
     assert "weather.locations.central_london" in issue_paths(config_dict) or "weather.locations.work" in issue_paths(config_dict)
 
 

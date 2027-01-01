@@ -30,7 +30,7 @@
 
     <div class="postcode-fields" data-fields="postcode">
       <label class="field">UK postcode
-        <input type="text" class="location-postcode" value="{{ loc.postcode or '' }}" maxlength="8" autocomplete="postal-code" placeholder="e.g. SM6 0BB">
+        <input type="text" class="location-postcode" value="{{ loc.postcode or '' }}" maxlength="8" autocomplete="postal-code" placeholder="e.g. SM6 XXX">
       </label>
       <button type="button" class="btn small js-lookup-postcode">Look up</button>
       {% if location_id == "central_london" %}

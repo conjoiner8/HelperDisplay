@@ -2,11 +2,13 @@
 
 A kitchen e-ink information display built around a Raspberry Pi Zero 2 W and a Waveshare 5.83" monochrome e-Paper HAT.
 
-It will show the time and date, weather for home (postcode SM6 0BB) and central London (London Bridge by default), live train departures from Wallington and Carshalton towards central London hubs, and what the two children need for school today, including before/after-school activities and uniform or kit requirements. Content is configured locally through a small web UI on the home network, and the display runs automatically whenever the Pi is powered.
+It will show the time and date, weather for home (postcode SM6 XXX) and central London (London Bridge by default), live train departures from Wallington and Carshalton towards central London hubs, and what the two children need for school today, including before/after-school activities and uniform or kit requirements. Content is configured locally through a small web UI on the home network, and the display runs automatically whenever the Pi is powered.
 
 ## Status
 
-**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phases 3A (renderer foundation), 3B (edge cases and fit/legibility rules), 3C (refresh policy and coordinator) and 3D (Waveshare V2 hardware adapter and bring-up smoke sequence)** are implemented; hardware verification on the Pi is pending. **Phase 4 (web UI/API)** and **Phase 5 (systemd units, installer, boot start, GPIO 5 shutdown-button daemon, production paths)** are implemented and awaiting owner review. Phase 6 (hardening/handover/soak) has not started.
+**Privacy note:** this public repository uses the redacted placeholder `SM6 XXX` for the owner's home postcode. On a real installation, set your own home postcode in the Weather page (or use manual coordinates); `SM6 XXX` is accepted by the config schema but will remain unresolved at postcodes.io.
+
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 0 (plan approval, v1.0) is complete. **Phases 3A (renderer foundation), 3B (edge cases and fit/legibility rules), 3C (refresh policy and coordinator) and 3D (Waveshare V2 hardware adapter and bring-up smoke sequence)** are implemented; hardware verification on the Pi is pending. **Phase 4 (web UI/API)** and **Phase 5 (systemd units, installer, boot start, GPIO 5 shutdown-button daemon, production paths)** are implemented and awaiting owner review. **Phase 6 handover documentation is prepared.** The 72-hour soak is in progress, display readability/font updates are planned, and final owner acceptance is pending.
 
 Phase 1 delivered:
 
@@ -25,7 +27,7 @@ Phase 2 delivered:
 - **Persistent runtime state and status**: atomic `state.json` (geocode cache, last-good weather/train snapshots, no secrets) and a JSON status payload for diagnostics/Phase 4. The optional `DataService` runs in the simulator via `--live-data`; the default simulator stays offline.
 - **Tests and sanitised fixtures** for providers, caching, freshness, failures, timeouts, backoff and simulator live-data wiring.
 
-**Phase 2 live sign-off caveat:** postcode lookup (SM6 0BB, SE1 9SP) and Open-Meteo weather were smoke-tested live. Real authenticated WLT/CSH train boards could not be verified because `HELPERDISPLAY_RDM_CONSUMER_KEY` is not yet installed; train parsing/filtering is covered by sanitised fixtures and must be checked against live boards with the key before Phase 2 is signed off. When calling points from the public board are incomplete, the service-details fallback noted in the architecture may still be needed.
+**Phase 2 live sign-off caveat:** postcode lookup (SM6 XXX, SE1 9SP) and Open-Meteo weather were smoke-tested live. Real authenticated WLT/CSH train boards could not be verified because `HELPERDISPLAY_RDM_CONSUMER_KEY` is not yet installed; train parsing/filtering is covered by sanitised fixtures and must be checked against live boards with the key before Phase 2 is signed off. When calling points from the public board are incomplete, the service-details fallback noted in the architecture may still be needed.
 
 **Phase 3A + 3B delivered:** a pure 648 × 480 1-bit dashboard renderer with fixed 8 px-aligned zones, bundled DejaVu open-licence fonts, vector weather icons and deterministic golden PNGs for normal, stale/offline, unresolved-location/unsynced-clock, empty-section and shutdown states. Finalised character limits plus shared pixel-measured fit checks in `render/fit.py` ensure any config accepted by the schema renders without truncation or overlap. Simulator mode paints the dashboard (including live weather and trains when `--live-data` is used); the Phase 1 placeholder remains only as a test/diagnostic helper.
 
@@ -239,7 +241,7 @@ Production path on the Pi (Phase 5): `/var/lib/helperdisplay/config.json`. In de
 
 - The schema is documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#62-proposed-configjson-schema-version-1). Bundled defaults live in `src/helperdisplay/defaults/config.json`.
 - Language (English), units (°C, mph), 24-hour time and `Europe/London` are fixed V1 defaults and are not part of the config.
-- A weather location has a `label` and **either** a UK `postcode` **or** manual `latitude`/`longitude`, never both. Postcodes are normalised to upper case with one space (`sm60bb` → `SM6 0BB`).
+- A weather location has a `label` and **either** a UK `postcode` **or** manual `latitude`/`longitude`, never both. Postcodes are normalised to upper case with one space (`sm6xxx` → `SM6 XXX`).
 - Content fit limits are finalised against the 648 × 480 layout in `src/helperdisplay/limits.py` and enforced by the schema together with pixel-measured wrapping checks in `src/helperdisplay/render/fit.py`; invalid drafts are rejected with field-level errors rather than silently truncated.
 - Optional fields set to `null` are omitted when the config is written.
 - Saves are validated, written to a temp file in the same directory, flushed/fsynced, backed up to `config.json.bak`, then atomically replaced. If any step fails, the previous config stays active.
@@ -251,7 +253,8 @@ Production path on the Pi (Phase 5): `/var/lib/helperdisplay/config.json`. In de
 ```text
 pyproject.toml
 README.md
-docs/                         approved plan, architecture, decisions
+docs/                         approved plan, architecture, decisions and handover guides
+                              (HANDOVER, INSTALL, OPERATIONS, TROUBLESHOOTING, ACCEPTANCE)
 scripts/dev_simulator.py      run simulator mode from a source checkout
 src/helperdisplay/
   __main__.py                 python -m helperdisplay
@@ -299,7 +302,19 @@ tests/
   integration/                simulator app loop/CLI, live-data wiring and web UI refresh integration
 ```
 
-`state.py` and `providers/service.py` provide the data/status layer; `scheduler.py` owns the refresh policy and panel lifecycle; `web/` contains the complete Phase 4 UI/API; `deploy/` and `shutdown_button.py` contain the Phase 5 appliance pieces. Phase 6 hardening/soak/handover docs remain.
+`state.py` and `providers/service.py` provide the data/status layer; `scheduler.py` owns the refresh policy and panel lifecycle; `web/` contains the complete Phase 4 UI/API; `deploy/` and `shutdown_button.py` contain the Phase 5 appliance pieces. Phase 6 handover documentation is in `docs/HANDOVER.md`, `docs/INSTALL.md`, `docs/OPERATIONS.md`, `docs/TROUBLESHOOTING.md` and `docs/ACCEPTANCE.md`; the 72-hour soak and final acceptance remain.
+
+## Handover documentation
+
+Start with [docs/HANDOVER.md](docs/HANDOVER.md), the index and quick-start guide for the installed appliance.
+
+| Document | Purpose |
+| --- | --- |
+| [docs/HANDOVER.md](docs/HANDOVER.md) | Handover index, quick start, file map, known open items and handover checklist |
+| [docs/INSTALL.md](docs/INSTALL.md) | Hardware/wiring, Pi OS preparation, installation, first boot, panel smoke test and updates |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Web UI tasks, service/log commands, config/state files, backups/restore, RDM key rotation and power/network behaviour |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Boot loops, lgpio/SPI/GPIO, web UI, trains/weather/NTP, display and shutdown-button fault diagnosis |
+| [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) | V1 acceptance walkthrough, 72-hour soak record template and owner sign-off |
 
 ## Planning documents
 
@@ -307,8 +322,8 @@ tests/
 | --- | --- |
 | [docs/PLAN.md](docs/PLAN.md) | Approved scope, display, behaviour, refresh policy, phases, acceptance criteria and risks |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Approved technical design: hardware, services, data sources, config, web UI and testing |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Approved decision log: confirmed choices, approved assumptions and next steps |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Approved decision log: confirmed choices, approved assumptions, implementation notes and next steps |
 
 ## Next step
 
-Review Phase 2, Phase 3A/3B/3C/3D, Phase 4 (web UI/API) and Phase 5 (appliance install, boot and shutdown), then instruct Phase 6 (hardening and handover). Hardware actions on the Pi remain owner tasks: run `deploy/install.sh`, verify cold-plug/reboot boot, test the GPIO 5 shutdown button, run `--hardware --panel-smoke`, and complete the live WLT/CSH board check once the Rail Data Marketplace Consumer key is installed in `/etc/helperdisplay/secrets.env`. The key must not be committed or sent in chat.
+Phase 6 documentation is prepared in the handover guides above. While the 72-hour soak runs, complete the owner verification items: confirm cold-plug/reboot start, test the GPIO 5 shutdown button, run `--hardware --panel-smoke` with the service stopped, check the LAN URL from a phone/laptop, and complete the live WLT/CSH board check once the Rail Data Marketplace Consumer key is installed in `/etc/helperdisplay/secrets.env`. After the soak and the planned display readability/font updates, complete [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) and record sign-off. The key must not be committed or sent in chat.

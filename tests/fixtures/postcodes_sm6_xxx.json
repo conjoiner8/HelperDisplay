@@ -1,7 +1,7 @@
 {
   "status": 200,
   "result": {
-    "postcode": "SM6 0BB",
+    "postcode": "SM6 XXX",
     "quality": 1,
     "eastings": 528000,
     "northings": 163000,
@@ -15,7 +15,7 @@
     "region": "London",
     "lsoa": "Synthetic fixture",
     "msoa": "Synthetic fixture",
-    "incode": "0BB",
+    "incode": "XXX",
     "outcode": "SM6",
     "admin_district": "Sutton",
     "parish": "Synthetic fixture",

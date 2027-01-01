@@ -6,7 +6,7 @@ Version 1.0 is the approved technical design. It incorporates the feedback and c
 
 This document explains how the system will be built. Product behaviour and scope are in [PLAN.md](PLAN.md); the decision log is in [DECISIONS.md](DECISIONS.md). Where this document names a specific pin, path, service or station code, it is the approved design to be verified during Phase 1/2/3 and at hardware bring-up.
 
-**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 2 live train-board verification is pending the Rail Data Marketplace Consumer key; postcode and weather providers were smoke-tested live. **Phase 3A (renderer foundation), 3B (edge cases/fit rules), 3C (refresh policy and coordinator), 3D (Waveshare V2 adapter and bring-up smoke sequence), Phase 4 (LAN web UI and JSON API) and Phase 5 (systemd units, installer, boot start and shutdown-button daemon)** are implemented; on-device hardware verification and on-LAN phone/laptop verification are pending, and Phase 6 has not started. Implementation choices are recorded in [DECISIONS.md](DECISIONS.md#6-phase-3a3b3c3d-implementation-notes-for-review), [DECISIONS.md](DECISIONS.md#7-phase-4-implementation-notes-for-review) and [DECISIONS.md](DECISIONS.md#8-phase-5-implementation-notes-for-review).
+**Phase 1 (foundation) and Phase 2 (data adapters) are implemented and awaiting owner review.** Phase 2 live train-board verification is pending the Rail Data Marketplace Consumer key; postcode and weather providers were smoke-tested live. **Phase 3A (renderer foundation), 3B (edge cases/fit rules), 3C (refresh policy and coordinator), 3D (Waveshare V2 adapter and bring-up smoke sequence), Phase 4 (LAN web UI and JSON API) and Phase 5 (systemd units, installer, boot start and shutdown-button daemon)** are implemented; on-device hardware verification and on-LAN phone/laptop verification are pending. **Phase 6 handover documentation is prepared** in [HANDOVER.md](HANDOVER.md), [INSTALL.md](INSTALL.md), [OPERATIONS.md](OPERATIONS.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md) and [ACCEPTANCE.md](ACCEPTANCE.md); the 72-hour soak, planned display readability updates and final acceptance remain. Implementation choices are recorded in [DECISIONS.md](DECISIONS.md#6-phase-3a3b3c3d-implementation-notes-for-review), [DECISIONS.md](DECISIONS.md#7-phase-4-implementation-notes-for-review), [DECISIONS.md](DECISIONS.md#8-phase-5-implementation-notes-for-review) and [DECISIONS.md](DECISIONS.md#10-phase-6-handover-documentation-notes).
 
 ## 1. Target platform and constraints
 
@@ -104,7 +104,7 @@ Keeping the renderer and config pure/side-effect-free is deliberate: it makes pr
 
 Weather uses Open-Meteo, queried separately for two configured locations. A location in config has a `label` and **either** a UK `postcode` **or** a manual `latitude`/`longitude` pair (not both):
 
-- **Home** default: `SM6 0BB`, resolved with postcodes.io to `51.362261, -0.154094`.
+- **Home** default: `SM6 XXX`, resolved with postcodes.io to `51.362261, -0.154094`.
 - **Central London** default: **London Bridge**, postcode `SE1 9SP`, resolved to `51.504676, -0.085980`. The documented Kensington High Street alternative is `W8 5SE`, resolved to `51.501578, -0.191091`. Its label remains user-configurable (default `Central London`).
 
 **Resolution flow for a postcode location:**
@@ -243,7 +243,7 @@ The defaults below are real values for the home, central London location, statio
     "locations": {
       "home": {
         "label": "Home",
-        "postcode": "SM6 0BB"
+        "postcode": "SM6 XXX"
       },
       "central_london": {
         "label": "Central London",
@@ -444,7 +444,7 @@ scripts/
 | Unit | Config schema and bounds (including postcode vs coordinates exclusivity), atomic-save/last-good fallback, direct file-edit accept/reject behaviour; postcode normalisation and cache; train calling-point filter including through trains, via-hub selection, delay/cancel/platform mapping and per-station isolation; weather code mapping; freshness rules; minute tick alignment and DST handling; URL detection fallback |
 | Golden images | 648 × 480 1-bit PNGs for normal days, uniform/pack column in use, empty uniform/activity slots, multiple activities, through-train labels (`via St Pancras`), two stations × two departures, no enabled stations or children, stale/offline states, unresolved location, unsynced clock and shutdown frame; no overflow |
 | Integration | Web API (preview, postcode lookup, save, reject, backup/restore) against fake providers; direct config edits while running; end-to-end app in simulator mode; failure/timeout paths with recorded fixtures |
-| API and geocoder spike (Phase 2) | Real `WLT` and `CSH` boards: calling points present, filter yields expected Southern and Thameslink services, `via` hub derivation works, platform/status fields usable, request volume and terms confirmed; postcodes `SM6 0BB`, `SE1 9SP` and `W8 5SE` resolve and cache; lookup-failure and manual-coordinate paths tested |
+| API and geocoder spike (Phase 2) | Real `WLT` and `CSH` boards: calling points present, filter yields expected Southern and Thameslink services, `via` hub derivation works, platform/status fields usable, request volume and terms confirmed; postcodes `SM6 XXX`, `SE1 9SP` and `W8 5SE` resolve and cache; lookup-failure and manual-coordinate paths tested |
 | Hardware bring-up (Phase 3D/5) | `python -m helperdisplay --hardware --panel-smoke` logs boot/full and minute/partial durations and paints the shutdown frame; also check panel label/resolution; full and partial refresh timings; readability at kitchen distance; ghosting over multiple cadences; BUSY timeout; boot/cold-plug; NTP sync state; button short/long press; URL from phone and computer |
 | Power and network | Wall supply stability through 72 h soak; Wi-Fi RSSI at mounting position; power-bank run is optional/deferred until a suitable bank is available |
 | Soak | 72 h continuous run at real cadence on wall power: no manual restart, stable memory, no unhandled errors, acceptable ghosting and no missed minute updates |
@@ -453,6 +453,6 @@ Acceptance criteria are listed in [PLAN.md](PLAN.md#9-acceptance-criteria-for-v1
 
 ## 11. Approval and next step
 
-All decisions and confirmations are recorded in [DECISIONS.md](DECISIONS.md); the plan and this architecture were approved as v1.0 on 25 December 2026. Phase 1 (foundation), Phase 2 (data adapters), Phase 3A/3B/3C/3D (renderer, edge cases/fit rules, refresh policy/coordinator, Waveshare V2 adapter and smoke sequence), Phase 4 (LAN web UI and JSON API) and Phase 5 (systemd units, installer, boot start and shutdown-button daemon) have been implemented and await owner review; Phase 2 live train-board sign-off is pending the Rail Data Marketplace Consumer key and Phase 3D on-device hardware verification is pending the Pi bring-up. Phase 6 begins only on the owner's instruction.
+All decisions and confirmations are recorded in [DECISIONS.md](DECISIONS.md); the plan and this architecture were approved as v1.0 on 25 December 2026. Phase 1 (foundation), Phase 2 (data adapters), Phase 3A/3B/3C/3D (renderer, edge cases/fit rules, refresh policy/coordinator, Waveshare V2 adapter and smoke sequence), Phase 4 (LAN web UI and JSON API) and Phase 5 (systemd units, installer, boot start and shutdown-button daemon) have been implemented and await owner review; Phase 2 live train-board sign-off is pending the Rail Data Marketplace Consumer key and Phase 3D on-device hardware verification is pending the Pi bring-up. Phase 6 handover documentation is prepared; the 72-hour soak, planned display readability updates and final owner acceptance remain.
 
 The remaining external action is the owner's registration for Rail Data Marketplace so the Consumer key can be installed on the Pi during setup; it must not be committed to the repository or sent in chat.

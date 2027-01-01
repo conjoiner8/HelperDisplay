@@ -181,7 +181,7 @@ def test_departure_display_helpers_and_platform_normalisation():
 
 def test_state_roundtrip_preserves_all_sections():
     state = state_module.empty_state()
-    state = state.with_geocode("SM6 0BB", geocode())
+    state = state.with_geocode("SM6 XXX", geocode())
     state = state.with_geocode("SE1 9SP", geocode(51.504676, -0.08598))
     state = state.with_weather(weather("home"))
     state = state.with_weather(
@@ -203,8 +203,8 @@ def test_state_roundtrip_preserves_all_sections():
     decoded = json.loads(raw.decode("utf-8"))
     assert decoded["schema_version"] == 1
     assert set(decoded) == {"schema_version", "geocoding", "weather", "trains"}
-    assert decoded["geocoding"]["SM6 0BB"]["source"] == "postcodes.io"
-    assert decoded["geocoding"]["SM6 0BB"]["resolved_at"] == "2026-12-26T14:30:00Z"
+    assert decoded["geocoding"]["SM6 XXX"]["source"] == "postcodes.io"
+    assert decoded["geocoding"]["SM6 XXX"]["resolved_at"] == "2026-12-26T14:30:00Z"
 
     parsed, issues = parse_state_data(decoded)
     assert issues == ()
@@ -216,21 +216,21 @@ def test_state_roundtrip_preserves_all_sections():
 
 def test_state_serialisation_is_deterministic_and_has_no_extra_fields():
     state = state_module.empty_state().with_geocode("SE1 9SP", geocode()).with_geocode(
-        "SM6 0BB", geocode()
+        "SM6 XXX", geocode()
     )
     first = state_to_json_bytes(state)
     second = state_to_json_bytes(state)
     assert first == second
     data = json.loads(first)
-    assert list(data["geocoding"]) == ["SE1 9SP", "SM6 0BB"]
-    assert set(data["geocoding"]["SM6 0BB"]) == {"latitude", "longitude", "source", "resolved_at"}
+    assert list(data["geocoding"]) == ["SE1 9SP", "SM6 XXX"]
+    assert set(data["geocoding"]["SM6 XXX"]) == {"latitude", "longitude", "source", "resolved_at"}
 
 
 def test_parse_toleration_of_invalid_entries():
     raw = {
         "schema_version": 1,
         "geocoding": {
-            "SM6 0BB": geocode().as_dict(),
+            "SM6 XXX": geocode().as_dict(),
             "BROKEN": {"latitude": "not a number"},
         },
         "weather": {
@@ -244,7 +244,7 @@ def test_parse_toleration_of_invalid_entries():
         },
     }
     parsed, issues = parse_state_data(raw)
-    assert set(parsed.geocoding) == {"SM6 0BB"}
+    assert set(parsed.geocoding) == {"SM6 XXX"}
     assert set(parsed.weather) == {"home"}
     assert set(parsed.trains) == {"WLT"}
     assert len(issues) == 4
@@ -331,18 +331,18 @@ def test_store_load_missing_file_is_empty_and_does_not_create_file(tmp_path):
 def test_store_roundtrip_across_instances(tmp_path):
     path = tmp_path / "state.json"
     store = make_store(tmp_path)
-    store.put_geocode("sm6 0bb", geocode())
+    store.put_geocode("sm6 xxx", geocode())
     store.put_weather(weather())
     store.put_station(board())
 
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["schema_version"] == 1
-    assert "SM6 0BB" in data["geocoding"]
+    assert "SM6 XXX" in data["geocoding"]
 
     reopened = StateStore(path)
     reopened.load()
     assert reopened.issues == ()
-    assert reopened.state.geocoding["SM6 0BB"].latitude == pytest.approx(51.362261)
+    assert reopened.state.geocoding["SM6 XXX"].latitude == pytest.approx(51.362261)
     assert reopened.state.weather["home"].weather_code == 3
     assert reopened.state.trains["WLT"].station_label == "Wallington"
     assert reopened.state.trains["WLT"].departures[0].platform == "2"
@@ -351,9 +351,9 @@ def test_store_roundtrip_across_instances(tmp_path):
 def test_store_put_returns_state_and_only_writes_when_changed(tmp_path):
     path = tmp_path / "state.json"
     store = make_store(tmp_path)
-    first = store.put_geocode("SM6 0BB", geocode())
+    first = store.put_geocode("SM6 XXX", geocode())
     mtime = path.stat().st_mtime_ns
-    second = store.put_geocode("SM6 0BB", geocode())
+    second = store.put_geocode("SM6 XXX", geocode())
     assert first == second
     assert path.stat().st_mtime_ns == mtime
     assert store.state == first
@@ -404,13 +404,13 @@ def test_store_accepts_partial_file_and_keeps_good_entries(tmp_path):
     path = tmp_path / "state.json"
     raw = {
         "schema_version": 1,
-        "geocoding": {"SM6 0BB": geocode().as_dict()},
+        "geocoding": {"SM6 XXX": geocode().as_dict()},
         "weather": {"home": {"bad": True}},
         "trains": {"WLT": board().as_dict()},
     }
     path.write_text(json.dumps(raw), encoding="utf-8")
     store = make_store(tmp_path)
-    assert set(store.state.geocoding) == {"SM6 0BB"}
+    assert set(store.state.geocoding) == {"SM6 XXX"}
     assert store.state.weather == {}
     assert set(store.state.trains) == {"WLT"}
     assert len(store.issues) == 1

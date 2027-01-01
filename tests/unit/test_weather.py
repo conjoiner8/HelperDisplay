@@ -71,7 +71,7 @@ def make_state(tmp_path) -> StateStore:
 
 def seed_geocodes(store: StateStore) -> None:
     store.put_geocode(
-        "SM6 0BB", GeocodeEntry(51.362261, -0.154094, "postcodes.io", FIXED)
+        "SM6 XXX", GeocodeEntry(51.362261, -0.154094, "postcodes.io", FIXED)
     )
     store.put_geocode(
         "SE1 9SP", GeocodeEntry(51.504676, -0.08598, "postcodes.io", FIXED)
@@ -267,7 +267,7 @@ def test_refresh_all_queries_both_locations_by_coordinates_only(tmp_path, defaul
 
 def test_refresh_all_skips_location_without_cached_coordinates(tmp_path, default_config):
     service, transport, store, _ = make_service(tmp_path, default_config, seed=False)
-    store.put_geocode("SM6 0BB", GeocodeEntry(51.362261, -0.154094, "postcodes.io", FIXED))
+    store.put_geocode("SM6 XXX", GeocodeEntry(51.362261, -0.154094, "postcodes.io", FIXED))
 
     outcomes = service.refresh_all(default_config)
     assert outcomes["home"].status == "updated"
@@ -290,7 +290,7 @@ def test_manual_coordinate_mode_bypasses_geocoder(tmp_path, config_dict):
         {"label": "Kensington High Street", "latitude": 51.501578, "longitude": -0.191091},
     )
     service, transport, store, _ = make_service(tmp_path, config, seed=False)
-    store.put_geocode("SM6 0BB", GeocodeEntry(51.362261, -0.154094, "postcodes.io", FIXED))
+    store.put_geocode("SM6 XXX", GeocodeEntry(51.362261, -0.154094, "postcodes.io", FIXED))
     transport.central_coords = Coordinates(51.501578, -0.191091)
 
     outcomes = service.refresh_all(config)
@@ -306,7 +306,7 @@ def test_successful_refresh_persists_snapshot_to_state_json(tmp_path, default_co
     service.refresh_all(default_config)
     assert store.path.exists()
     text = store.path.read_text(encoding="utf-8")
-    assert "SM6 0BB" in text
+    assert "SM6 XXX" in text
     assert "current_temp_c" in text
     assert "resolved_label" in text
 
@@ -493,7 +493,7 @@ def test_single_flight_skips_concurrent_weather_request(tmp_path, default_config
     # Only home has coordinates, so the scheduled path has a single due
     # location while the worker is blocked in its request.
     service, transport, store, clock_now = make_service(tmp_path, default_config, seed=False)
-    store.put_geocode("SM6 0BB", GeocodeEntry(51.362261, -0.154094, "postcodes.io", FIXED))
+    store.put_geocode("SM6 XXX", GeocodeEntry(51.362261, -0.154094, "postcodes.io", FIXED))
     transport.block = True
     results: dict[str, object] = {}
 

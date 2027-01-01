@@ -55,7 +55,7 @@ def json_response(payload, status=200):
 
 
 def test_parse_realistic_fixture():
-    coordinates = parse_postcodes_response(load_fixture("postcodes_sm6_0bb.json"))
+    coordinates = parse_postcodes_response(load_fixture("postcodes_sm6_xxx.json"))
     assert coordinates == Coordinates(51.362261, -0.154094)
 
 
@@ -99,12 +99,12 @@ def test_parse_rejects_malformed_payloads(payload):
 
 def test_resolve_normalises_postcode_calls_postcodes_io_and_caches(tmp_path):
     service, recorder, store = make_service(
-        tmp_path, [json_response(load_fixture("postcodes_sm6_0bb.json"))]
+        tmp_path, [json_response(load_fixture("postcodes_sm6_xxx.json"))]
     )
-    resolved = service.resolve("  sm60bb ")
+    resolved = service.resolve("  sm6xxx ")
 
     assert isinstance(resolved, ResolvedPostcode)
-    assert resolved.postcode == "SM6 0BB"
+    assert resolved.postcode == "SM6 XXX"
     assert resolved.cached is False
     assert resolved.source == "postcodes.io"
     assert resolved.resolved_at == FIXED
@@ -113,10 +113,10 @@ def test_resolve_normalises_postcode_calls_postcodes_io_and_caches(tmp_path):
     assert len(recorder.requests) == 1
     request = recorder.requests[0]
     assert request.method == "GET"
-    assert str(request.url) == "https://api.postcodes.io/postcodes/SM60BB"
+    assert str(request.url) == "https://api.postcodes.io/postcodes/SM6XXX"
     assert request.headers["accept"] == "application/json"
 
-    cached = store.state.geocoding["SM6 0BB"]
+    cached = store.state.geocoding["SM6 XXX"]
     assert cached == GeocodeEntry(
         latitude=51.362261,
         longitude=-0.154094,
@@ -125,16 +125,16 @@ def test_resolve_normalises_postcode_calls_postcodes_io_and_caches(tmp_path):
     )
     # The cached key is the canonical normalised postcode.
     assert list(json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))["geocoding"]) == [
-        "SM6 0BB"
+        "SM6 XXX"
     ]
 
 
 def test_second_resolve_uses_cache_without_network(tmp_path):
     service, recorder, _ = make_service(
-        tmp_path, [json_response(load_fixture("postcodes_sm6_0bb.json"))]
+        tmp_path, [json_response(load_fixture("postcodes_sm6_xxx.json"))]
     )
-    first = service.resolve("SM6 0BB")
-    second = service.resolve("sm6   0bb")
+    first = service.resolve("SM6 XXX")
+    second = service.resolve("sm6   xxx")
     assert first.cached is False
     assert second.cached is True
     assert second.coordinates == first.coordinates
@@ -143,16 +143,16 @@ def test_second_resolve_uses_cache_without_network(tmp_path):
 
 def test_get_cached_never_calls_network_for_missing_or_invalid(tmp_path):
     service, recorder, _ = make_service(tmp_path, [])
-    assert service.get_cached("SM6 0BB") is None
+    assert service.get_cached("SM6 XXX") is None
     assert service.get_cached("not a postcode") is None
     assert recorder.requests == []
 
 
 def test_cache_survives_service_restart(tmp_path):
     first, recorder, store = make_service(
-        tmp_path, [json_response(load_fixture("postcodes_sm6_0bb.json"))]
+        tmp_path, [json_response(load_fixture("postcodes_sm6_xxx.json"))]
     )
-    first.resolve("SM6 0BB")
+    first.resolve("SM6 XXX")
 
     reopened = StateStore(store.path)
     reopened.load()
@@ -162,7 +162,7 @@ def test_cache_survives_service_restart(tmp_path):
         JsonHttpClient(transport=httpx.MockTransport(no_network)),
         clock=lambda: FIXED,
     )
-    cached = service.resolve("sm60bb")
+    cached = service.resolve("sm6xxx")
     assert cached.cached is True
     assert cached.coordinates == Coordinates(51.362261, -0.154094)
     assert no_network.requests == []
@@ -172,34 +172,34 @@ def test_refresh_forces_a_new_lookup_and_updates_cache(tmp_path):
     service, recorder, store = make_service(
         tmp_path,
         [
-            json_response(load_fixture("postcodes_sm6_0bb.json")),
+            json_response(load_fixture("postcodes_sm6_xxx.json")),
             json_response(
                 {"status": 200, "result": {"latitude": 51.4, "longitude": -0.2}}
             ),
         ],
     )
-    service.resolve("SM6 0BB")
-    refreshed = service.resolve("SM6 0BB", refresh=True)
+    service.resolve("SM6 XXX")
+    refreshed = service.resolve("SM6 XXX", refresh=True)
     assert refreshed.cached is False
     assert refreshed.coordinates == Coordinates(51.4, -0.2)
     assert len(recorder.requests) == 2
-    assert store.state.geocoding["SM6 0BB"].latitude == 51.4
+    assert store.state.geocoding["SM6 XXX"].latitude == 51.4
 
 
 def test_failed_refresh_keeps_previous_cache_entry(tmp_path):
     service, recorder, store = make_service(
         tmp_path,
         [
-            json_response(load_fixture("postcodes_sm6_0bb.json")),
+            json_response(load_fixture("postcodes_sm6_xxx.json")),
             httpx.Response(503),
             httpx.Response(503),
         ],
     )
-    service.resolve("SM6 0BB")
+    service.resolve("SM6 XXX")
     with pytest.raises(ProviderError) as error:
-        service.resolve("SM6 0BB", refresh=True)
+        service.resolve("SM6 XXX", refresh=True)
     assert error.value.code == "upstream_unavailable"
-    assert store.state.geocoding["SM6 0BB"].latitude == 51.362261
+    assert store.state.geocoding["SM6 XXX"].latitude == 51.362261
 
 
 def test_invalid_postcode_is_rejected_without_network(tmp_path):
@@ -233,15 +233,15 @@ def test_not_found_maps_to_postcode_not_found_and_is_not_cached(tmp_path):
 def test_transient_failure_is_retried_then_cached(tmp_path):
     store = StateStore(tmp_path / "state.json")
     store.load()
-    recorder = Recorder([httpx.Response(503), json_response(load_fixture("postcodes_sm6_0bb.json"))])
+    recorder = Recorder([httpx.Response(503), json_response(load_fixture("postcodes_sm6_xxx.json"))])
     http = JsonHttpClient(
         transport=httpx.MockTransport(recorder), max_attempts=2, sleep=lambda _: None
     )
     service = PostcodeService(store, http, clock=lambda: FIXED)
-    resolved = service.resolve("SM6 0BB")
+    resolved = service.resolve("SM6 XXX")
     assert resolved.coordinates == Coordinates(51.362261, -0.154094)
     assert len(recorder.requests) == 2
-    assert "SM6 0BB" in store.state.geocoding
+    assert "SM6 XXX" in store.state.geocoding
 
 
 def test_malformed_successful_response_is_not_cached(tmp_path):
@@ -249,7 +249,7 @@ def test_malformed_successful_response_is_not_cached(tmp_path):
         tmp_path, [json_response({"status": 200, "result": {"latitude": "north"}})]
     )
     with pytest.raises(ProviderError) as error:
-        service.resolve("SM6 0BB")
+        service.resolve("SM6 XXX")
     assert error.value.code == "invalid_response"
     assert store.state.geocoding == {}
     assert len(recorder.requests) == 1
@@ -260,7 +260,7 @@ def test_timeout_is_reported_and_not_cached(tmp_path):
         tmp_path, [httpx.ReadTimeout("slow"), httpx.ReadTimeout("still slow")]
     )
     with pytest.raises(ProviderError) as error:
-        service.resolve("SM6 0BB")
+        service.resolve("SM6 XXX")
     assert error.value.code == "timeout"
     assert error.value.transient is True
     assert len(recorder.requests) == 2
@@ -269,23 +269,23 @@ def test_timeout_is_reported_and_not_cached(tmp_path):
 
 def test_base_url_override_and_percent_encoding(tmp_path):
     service, recorder, _ = make_service(
-        tmp_path, [json_response(load_fixture("postcodes_sm6_0bb.json"))]
+        tmp_path, [json_response(load_fixture("postcodes_sm6_xxx.json"))]
     )
     # Default is the production HTTPS endpoint.
     assert service.base_url == "https://api.postcodes.io"
-    service.resolve("SM6 0BB")
+    service.resolve("SM6 XXX")
     assert str(recorder.requests[0].url).startswith("https://api.postcodes.io/postcodes/")
 
 
 def test_base_url_trailing_slash_is_trimmed(tmp_path):
     store = StateStore(tmp_path / "state.json")
     store.load()
-    recorder = Recorder([json_response(load_fixture("postcodes_sm6_0bb.json"))])
+    recorder = Recorder([json_response(load_fixture("postcodes_sm6_xxx.json"))])
     http = JsonHttpClient(transport=httpx.MockTransport(recorder))
     service = PostcodeService(store, http, base_url="https://postcodes.example.test/api///")
     assert service.base_url == "https://postcodes.example.test/api"
-    service.resolve("SM6 0BB")
-    assert str(recorder.requests[0].url) == "https://postcodes.example.test/api/postcodes/SM60BB"
+    service.resolve("SM6 XXX")
+    assert str(recorder.requests[0].url) == "https://postcodes.example.test/api/postcodes/SM6XXX"
 
 
 def test_concurrent_lookup_for_same_postcode_is_single_flight(tmp_path):
@@ -299,7 +299,7 @@ def test_concurrent_lookup_for_same_postcode_is_single_flight(tmp_path):
         calls.append(request)
         entered.set()
         assert release.wait(timeout=5.0)
-        return json_response(load_fixture("postcodes_sm6_0bb.json"))
+        return json_response(load_fixture("postcodes_sm6_xxx.json"))
 
     service = PostcodeService(
         store,
@@ -310,7 +310,7 @@ def test_concurrent_lookup_for_same_postcode_is_single_flight(tmp_path):
 
     def worker() -> None:
         try:
-            results["resolved"] = service.resolve("SM6 0BB")
+            results["resolved"] = service.resolve("SM6 XXX")
         except BaseException as error:  # noqa: BLE001 - surfaced by the test
             results["error"] = error
 
@@ -319,7 +319,7 @@ def test_concurrent_lookup_for_same_postcode_is_single_flight(tmp_path):
     assert entered.wait(timeout=2.0)
     try:
         with pytest.raises(ProviderError) as error:
-            service.resolve("sm60bb")
+            service.resolve("sm6xxx")
         assert error.value.code == "in_flight"
         assert error.value.transient is True
         assert len(calls) == 1
@@ -330,17 +330,17 @@ def test_concurrent_lookup_for_same_postcode_is_single_flight(tmp_path):
     assert "error" not in results
     assert results["resolved"].coordinates == Coordinates(51.362261, -0.154094)
     assert len(calls) == 1
-    assert store.state.geocoding["SM6 0BB"].latitude == 51.362261
+    assert store.state.geocoding["SM6 XXX"].latitude == 51.362261
 
     # Once completed the cache serves subsequent lookups without HTTP.
-    cached = service.resolve("SM6 0BB")
+    cached = service.resolve("SM6 XXX")
     assert cached.cached is True
     assert len(calls) == 1
 
 
 def test_state_write_failure_maps_to_state_error(tmp_path, monkeypatch):
     service, recorder, store = make_service(
-        tmp_path, [json_response(load_fixture("postcodes_sm6_0bb.json"))]
+        tmp_path, [json_response(load_fixture("postcodes_sm6_xxx.json"))]
     )
 
     def fail_put(*args, **kwargs):
@@ -348,7 +348,7 @@ def test_state_write_failure_maps_to_state_error(tmp_path, monkeypatch):
 
     monkeypatch.setattr(store, "put_geocode", fail_put)
     with pytest.raises(ProviderError) as error:
-        service.resolve("SM6 0BB")
+        service.resolve("SM6 XXX")
     assert error.value.code == "state_error"
     assert error.value.transient is True
     assert "disk full" in error.value.message
@@ -359,13 +359,13 @@ def test_state_write_failure_maps_to_state_error(tmp_path, monkeypatch):
 def test_naive_clock_is_rejected_after_successful_lookup(tmp_path):
     store = StateStore(tmp_path / "state.json")
     store.load()
-    recorder = Recorder([json_response(load_fixture("postcodes_sm6_0bb.json"))])
+    recorder = Recorder([json_response(load_fixture("postcodes_sm6_xxx.json"))])
     service = PostcodeService(
         store,
         JsonHttpClient(transport=httpx.MockTransport(recorder)),
         clock=lambda: datetime(2026, 12, 26, 14, 30, 0),
     )
     with pytest.raises(ProviderError) as error:
-        service.resolve("SM6 0BB")
+        service.resolve("SM6 XXX")
     assert error.value.code == "invalid_clock"
     assert store.state.geocoding == {}

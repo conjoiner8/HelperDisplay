@@ -52,6 +52,11 @@ BACKUP_SUFFIX = ".bak"
 CONFIG_FILE_MODE = 0o640
 
 _UK_POSTCODE_OUTWARD_INWARD = re.compile(r"^[A-Z]{1,2}[0-9][A-Z0-9]?[0-9][A-Z]{2}$")
+# Redacted placeholder used in public examples (e.g. SM6 XXX): a valid outward
+# code with XXX instead of the inward code. It is accepted by the schema so the
+# bundled public default config loads; postcodes.io will report it unresolved
+# until a real postcode (or manual coordinates) is configured.
+_UK_POSTCODE_REDACTED = re.compile(r"^[A-Z]{1,2}[0-9][A-Z0-9]?XXX$")
 _CHILD_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
@@ -64,13 +69,19 @@ def normalize_uk_postcode(value: str) -> str:
     """Return a canonical upper-case UK postcode with a single space.
 
     Format validation only; this does not claim the postcode exists (that is
-    postcodes.io's job in Phase 2). Raises ``ValueError`` for malformed input.
+    postcodes.io's job in Phase 2). The redacted public-example form with an
+    inward code of ``XXX`` (for example ``SM6 XXX``) is accepted as a format
+    placeholder but cannot resolve via postcodes.io. Raises ``ValueError`` for
+    malformed input.
     """
 
     compact = "".join(value.strip().upper().split())
     if compact == "GIR0AA":
         return "GIR 0AA"
-    if not _UK_POSTCODE_OUTWARD_INWARD.fullmatch(compact):
+    if not (
+        _UK_POSTCODE_OUTWARD_INWARD.fullmatch(compact)
+        or _UK_POSTCODE_REDACTED.fullmatch(compact)
+    ):
         raise ValueError("not a valid UK postcode")
     return f"{compact[:-3]} {compact[-3:]}"
 

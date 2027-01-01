@@ -41,7 +41,7 @@ pytestmark = pytest.mark.simulator
 SECRET = "integration-sim-rdm-key-do-not-leak-54321"
 TRAIN_BASE = "https://ldbws.example.test/api/20220120"
 POSTCODES = {
-    "SM60BB": "postcodes_sm6_0bb.json",
+    "SM6XXX": "postcodes_sm6_xxx.json",
     "SE19SP": "postcodes_se1_9sp.json",
 }
 HOME_LAT = 51.362261
@@ -189,7 +189,7 @@ def test_one_shot_with_data_service_refreshes_synchronously(tmp_path):
     assert world.network.count("ldbws.example.test") == 2
 
     state = world.store.state
-    assert set(state.geocoding) == {"SM6 0BB", "SE1 9SP"}
+    assert set(state.geocoding) == {"SM6 XXX", "SE1 9SP"}
     assert set(state.weather) == {"home", "central_london"}
     assert set(state.trains) == {"WLT", "CSH"}
     assert state.trains["CSH"].departures[1].destination_display == (

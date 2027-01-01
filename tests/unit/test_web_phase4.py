@@ -35,7 +35,7 @@ class FakePostcodes:
             normalized = "W8 5SE"
         else:
             coords = Coordinates(51.362261, -0.154094)
-            normalized = "SM6 0BB"
+            normalized = "SM6 XXX"
         return ResolvedPostcode(
             postcode=normalized,
             coordinates=coords,
@@ -195,7 +195,7 @@ def test_manual_coordinates_preview_and_save(tmp_path, config_dict):
     assert store.config.weather.locations.home.mode == "coordinates"
 
     bad = copy.deepcopy(draft)
-    bad["weather"]["locations"]["home"]["postcode"] = "SM6 0BB"
+    bad["weather"]["locations"]["home"]["postcode"] = "SM6 XXX"
     response = client.put("/api/config", json=bad)
     assert response.status_code == 400
     assert store.config.weather.locations.home.mode == "coordinates"

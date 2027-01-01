@@ -33,7 +33,7 @@ FIXED = datetime(2026, 12, 26, 14, 30, 0, tzinfo=timezone.utc)
 SECRET = "integration-test-rdm-key-0123456789"
 TRAIN_BASE = "https://ldbws.example.test/api/20220120"
 POSTCODE_FIXTURES = {
-    "SM60BB": "postcodes_sm6_0bb.json",
+    "SM6XXX": "postcodes_sm6_xxx.json",
     "SE19SP": "postcodes_se1_9sp.json",
     "W85SE": "postcodes_w8_5se.json",
 }
@@ -200,7 +200,7 @@ def test_boot_resolves_postcodes_fetches_data_and_writes_status(tmp_path, defaul
 
     assert len(world.network.postcode_requests()) == 2
     assert {request.url.path.rsplit("/", 1)[-1] for request in world.network.postcode_requests()} == {
-        "SM60BB",
+        "SM6XXX",
         "SE19SP",
     }
     assert len(world.network.weather_requests()) == 2
@@ -210,7 +210,7 @@ def test_boot_resolves_postcodes_fetches_data_and_writes_status(tmp_path, defaul
     )
 
     state = world.store.state
-    assert set(state.geocoding) == {"SM6 0BB", "SE1 9SP"}
+    assert set(state.geocoding) == {"SM6 XXX", "SE1 9SP"}
     assert set(state.weather) == {"home", "central_london"}
     assert set(state.trains) == {"WLT", "CSH"}
 
@@ -218,7 +218,7 @@ def test_boot_resolves_postcodes_fetches_data_and_writes_status(tmp_path, defaul
     assert home["status"] == "fresh"
     assert home["fresh"] is True
     assert home["resolution"]["status"] == "resolved"
-    assert home["resolution"]["postcode"] == "SM6 0BB"
+    assert home["resolution"]["postcode"] == "SM6 XXX"
     assert home["snapshot"]["current_temp_c"] == 8.4
     assert home["snapshot"]["resolved_label"] == "Home"
     central = status["weather"]["central_london"]
@@ -257,7 +257,7 @@ def test_boot_resolves_postcodes_fetches_data_and_writes_status(tmp_path, defaul
 def test_cached_postcodes_are_reused_on_boot_and_config_saves(tmp_path, default_config):
     first = make_world(tmp_path)
     first.data.refresh_all(default_config)
-    resolved_at = first.store.state.geocoding["SM6 0BB"].resolved_at
+    resolved_at = first.store.state.geocoding["SM6 XXX"].resolved_at
 
     second = make_world(tmp_path, state_path=first.state_path)
     status = second.data.refresh_all(default_config)
@@ -265,7 +265,7 @@ def test_cached_postcodes_are_reused_on_boot_and_config_saves(tmp_path, default_
     assert second.network.postcode_requests() == []
     assert len(second.network.weather_requests()) == 2
     assert len(second.network.train_requests()) == 2
-    assert second.store.state.geocoding["SM6 0BB"].resolved_at == resolved_at
+    assert second.store.state.geocoding["SM6 XXX"].resolved_at == resolved_at
     for location_id in ("home", "central_london"):
         assert status["weather"][location_id]["resolution"]["status"] == "cached"
         assert status["weather"][location_id]["status"] == "fresh"
@@ -295,11 +295,11 @@ def test_changed_postcode_resolves_only_the_new_postcode(tmp_path, default_confi
     postcode_paths = [
         request.url.path.rsplit("/", 1)[-1] for request in world.network.postcode_requests()
     ]
-    assert postcode_paths == ["SM60BB", "SE19SP", "W85SE"]
+    assert postcode_paths == ["SM6XXX", "SE19SP", "W85SE"]
     assert len(world.network.weather_requests()) == 4
 
     state = world.store.state
-    assert set(state.geocoding) == {"SM6 0BB", "SE1 9SP", "W8 5SE"}
+    assert set(state.geocoding) == {"SM6 XXX", "SE1 9SP", "W8 5SE"}
     home = state.weather["home"]
     assert home.resolved_label == "Kensington Home"
     assert home.coordinates.latitude == pytest.approx(51.501578)
@@ -328,7 +328,7 @@ def test_failed_lookup_without_cache_is_unresolved_and_retried_only_on_save(tmp_
     assert len(world.network.postcode_requests()) == 4
     assert world.network.weather_requests() == []
     assert len(world.network.train_requests()) == 2
-    assert "SM6 0BB" not in world.store.state.geocoding
+    assert "SM6 XXX" not in world.store.state.geocoding
     assert world.store.state.weather == {}
     assert set(world.store.state.trains) == {"WLT", "CSH"}
 
@@ -356,7 +356,7 @@ def test_failed_lookup_without_cache_is_unresolved_and_retried_only_on_save(tmp_
     recovered = world.data.refresh_all(default_config)
     assert len(world.network.postcode_requests()) == 6
     assert len(world.network.weather_requests()) == 2
-    assert set(world.store.state.geocoding) == {"SM6 0BB", "SE1 9SP"}
+    assert set(world.store.state.geocoding) == {"SM6 XXX", "SE1 9SP"}
     assert set(world.store.state.weather) == {"home", "central_london"}
     assert recovered["weather"]["home"]["status"] == "fresh"
     assert recovered["weather"]["central_london"]["status"] == "fresh"
